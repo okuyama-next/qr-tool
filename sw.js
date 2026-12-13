@@ -1,7 +1,7 @@
 // アプリの部品をスマホに保存しておき、電波がなくても開けるようにする。
 // 電波があるときは常に最新のファイルを取りに行き（ネットワーク優先）、
 // 取れなかったときだけ保存しておいたものを使う。
-const CACHE_NAME = 'qr-tool-v7';
+const CACHE_NAME = 'qr-tool-v8';
 const FILES = [
   './',
   './index.html',
@@ -10,6 +10,7 @@ const FILES = [
   './manifest.webmanifest',
   './vendor/qrcode.js',
   './vendor/jsQR.js',
+  './icons/logo-mark.png',
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png',

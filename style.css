@@ -38,6 +38,7 @@ html, body {
   align-items: center;
   justify-content: space-between;
   padding: 10px 16px;
+  gap: 10px;
   background: var(--card);
   border-radius: 14px;
   box-shadow: 0 4px 16px rgba(0, 49, 108, .10);
@@ -45,7 +46,7 @@ html, body {
 .logo { display: flex; align-items: center; gap: 10px; color: var(--navy); }
 .logo-mark { height: 28px; width: auto; flex: none; }
 .logo-text { display: flex; flex-direction: column; line-height: 1.1; }
-.logo-main { font-family: var(--en); font-weight: 600; font-size: 17px; letter-spacing: .12em; }
+.logo-main { font-family: var(--en); font-weight: 600; font-size: 16px; letter-spacing: .06em; white-space: nowrap; }
 .logo-sub { font-family: var(--en); font-size: 10px; letter-spacing: .08em; color: var(--blue-gray); }
 .header-badge {
   font-size: 12px;
@@ -55,6 +56,13 @@ html, body {
   border-radius: 32px;
   padding: 6px 12px;
   letter-spacing: .08em;
+  white-space: nowrap;
+  flex: none;
+}
+/* 幅の狭いスマホ（360px未満）では、文字を少し小さくして1行に収める */
+@media (max-width: 359px) {
+  .logo-main { font-size: 14px; letter-spacing: .04em; }
+  .header-badge { padding: 5px 10px; font-size: 11px; }
 }
 
 main {

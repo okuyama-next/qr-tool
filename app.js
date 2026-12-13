@@ -797,7 +797,9 @@ async function startCamera() {
   }
   try {
     stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'environment' }, // 背面カメラ
+      // 背面カメラ。何も指定しないと 640×480 の粗い映像になる端末が多いので、高めの解像度を頼む
+      // （ideal なので、対応していない端末では出せる範囲の解像度になる）
+      video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
       audio: false,
     });
   } catch (e) {
@@ -806,12 +808,69 @@ async function startCamera() {
       : 'カメラを起動できませんでした。');
     return;
   }
+  // ピントを合わせ続けるよう頼む（対応している端末だけ。できなくても読み取りは続ける）
+  try {
+    const track = stream.getVideoTracks()[0];
+    const caps = track.getCapabilities ? track.getCapabilities() : {};
+    if (caps.focusMode && caps.focusMode.includes('continuous')) {
+      await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+    }
+  } catch (e) { /* 非対応 */ }
   video.srcObject = stream;
   await video.play();
   cameraArea.hidden = false;
   scanResult.hidden = true;
   scanning = true;
+  detector = await getNativeDetector();
   requestAnimationFrame(scanLoop);
+}
+
+// 端末に組み込まれたQR読み取り機能（Android の Chrome など）。あればこちらを優先する。
+// jsQR より速く、ピンぼけ・斜め・小さいQRにも強い。iPhone の Safari にはないので jsQR を使う。
+let detector = null;
+let nativeChecked = false;
+let nativeDetector = null;
+async function getNativeDetector() {
+  if (nativeChecked) return nativeDetector;
+  nativeChecked = true;
+  try {
+    if ('BarcodeDetector' in window) {
+      const formats = await BarcodeDetector.getSupportedFormats();
+      if (formats.includes('qr_code')) nativeDetector = new BarcodeDetector({ formats: ['qr_code'] });
+    }
+  } catch (e) { /* 使えない */ }
+  return nativeDetector;
+}
+
+// 映像の一部（sx, sy から sw×sh）を切り出して jsQR で読む。maxSide まで縮めてから解析する
+function decodeRegion(source, sx, sy, sw, sh, maxSide) {
+  const scale = Math.min(1, maxSide / Math.max(sw, sh));
+  const w = Math.round(sw * scale);
+  const h = Math.round(sh * scale);
+  workCanvas.width = w;
+  workCanvas.height = h;
+  workCtx.drawImage(source, sx, sy, sw, sh, 0, 0, w, h);
+  const code = jsQR(workCtx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' });
+  return code && code.data ? code.data : null;
+}
+
+// jsQR で1回分の解析。真ん中（白い枠のあたり）の切り出しと、映像全体を交互に試す。
+// 真ん中だけを細かく見ることで、小さく写ったQRも読めて、解析も速い
+let tryCenter = true;
+function decodeVideoFrame() {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  tryCenter = !tryCenter;
+  if (tryCenter) {
+    const side = Math.round(Math.min(vw, vh) * 0.8);
+    return decodeRegion(video, (vw - side) / 2, (vh - side) / 2, side, side, 640);
+  }
+  return decodeRegion(video, 0, 0, vw, vh, 800);
+}
+
+function onScanned(text) {
+  if (navigator.vibrate) navigator.vibrate(80);
+  stopCamera();
+  showScanResult(text);
 }
 
 function stopCamera() {
@@ -825,16 +884,27 @@ function stopCamera() {
 }
 
 let lastTry = 0;
-function scanLoop(now) {
+let detecting = false;
+async function scanLoop(now) {
   if (!scanning) return;
-  // 毎フレームだと電池を食うので、1秒に約6回だけ解析する
-  if (now - lastTry > 150 && video.readyState >= video.HAVE_ENOUGH_DATA) {
+  // 毎フレームだと電池を食うので、1秒に約10回だけ解析する
+  if (!detecting && now - lastTry > 100 && video.readyState >= video.HAVE_ENOUGH_DATA) {
     lastTry = now;
-    const text = decodeFrom(video, video.videoWidth, video.videoHeight, [720], 'dontInvert');
-    if (text) {
-      if (navigator.vibrate) navigator.vibrate(80);
-      stopCamera();
-      showScanResult(text);
+    let text = null;
+    if (detector) {
+      detecting = true;
+      try {
+        const codes = await detector.detect(video);
+        text = codes.length ? codes[0].rawValue : null;
+      } catch (e) {
+        detector = null; // 組み込み機能が失敗したら、以降は jsQR に切り替える
+      }
+      detecting = false;
+    } else {
+      text = decodeVideoFrame();
+    }
+    if (text && scanning) {
+      onScanned(text);
       return;
     }
   }

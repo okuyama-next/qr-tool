@@ -345,6 +345,34 @@ function renderHome() {
   });
 }
 
+// ===== リンクを送る（オンラインのお客様向け） =====
+// スマホの共有メニュー（LINE・メール・SMSなど）を開く。案内文とURLを1つの文章にして渡す
+// （アプリによってはURLと本文を別々に渡すと本文が消えるため）。
+// 共有メニューがない環境（PCなど）では、案内文ごとコピーする。
+function shareMessage(url) {
+  return '本日はありがとうございました。\n'
+    + 'よろしければ、下記のフォームへのご回答をお願いいたします。\n'
+    + url;
+}
+
+document.getElementById('home-share').addEventListener('click', async () => {
+  const text = shareMessage(qrText.home);
+  if (navigator.share) {
+    try {
+      await navigator.share({ text });
+      return;
+    } catch (e) {
+      if (e.name === 'AbortError') return; // 共有メニューを閉じただけ
+    }
+  }
+  try {
+    await copyText(text);
+    showToast('案内文とURLをコピーしました。LINEやメールに貼り付けて送ってください');
+  } catch (e) {
+    showToast('コピーできませんでした。「URLをコピー」をお試しください');
+  }
+});
+
 // ===== QRの全画面表示 =====
 // QRをタップ（または選択中のボタンをもう一度タップ）すると、ヘッダー・名前・QRだけを
 // スクロールなしで固定表示する。「戻る」かスマホの戻る操作で閉じる。

@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f7fa">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="QRツール">
+  <title>QRツール | TOHO HOUSE</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-card">
+      <div class="logo">
+        <!-- 仮のマーク（正式ロゴのデータをもらえたら差し替える） -->
+        <svg class="logo-mark" viewBox="0 0 26 26" aria-hidden="true">
+          <rect x="3" y="5" width="3.2" height="16" rx="1.6" fill="currentColor" transform="skewX(-14)" />
+          <rect x="9.5" y="3" width="3.2" height="20" rx="1.6" fill="currentColor" transform="skewX(-14)" />
+          <rect x="16" y="5" width="3.2" height="16" rx="1.6" fill="currentColor" transform="skewX(-14)" />
+        </svg>
+        <div class="logo-text">
+          <span class="logo-main">TOHO HOUSE</span>
+          <span class="logo-sub">Life Solutions Group</span>
+        </div>
+      </div>
+      <span class="header-badge">QRツール</span>
+    </div>
+  </header>
+
+  <main>
+    <!-- 1. 固定URLのQR表示 -->
+    <section id="tab-home" class="tab-panel active">
+      <div class="sec-title">
+        <span class="sec-en">FORM</span>
+        <h2>フォームのQRコード</h2>
+      </div>
+      <!-- 登録したフォームが2つ以上あるときだけ、切り替えボタンを出す -->
+      <div class="form-switch" id="form-switch" hidden></div>
+      <div class="card">
+        <h3 class="form-name" id="home-name"></h3>
+        <p class="hint"><span class="label">ご案内</span>お客様にこの画面を見せて、読み取っていただいてください。</p>
+        <div class="qr-box"><canvas id="home-qr"></canvas></div>
+        <a class="url-text url-link" id="home-url" target="_blank" rel="noopener noreferrer"></a>
+        <div class="btn-row">
+          <button class="btn" data-copy-text="home">URLをコピー</button>
+          <button class="btn" data-copy-image="home">QR画像をコピー</button>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-sub" data-save-image="home">QR画像を保存 <span class="arrow">→</span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. URLからQR作成 -->
+    <section id="tab-make" class="tab-panel">
+      <div class="sec-title">
+        <span class="sec-en">CREATE</span>
+        <h2>QRコードを作る</h2>
+      </div>
+      <div class="card">
+        <label class="field-label" for="make-input">URLや文字を入力</label>
+        <textarea id="make-input" rows="3" placeholder="https://example.com" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+        <div class="btn-row">
+          <button class="btn btn-sub" id="make-paste">貼り付け</button>
+          <button class="btn btn-sub" id="make-clear">クリア</button>
+        </div>
+        <p class="error" id="make-error" hidden></p>
+      </div>
+      <div class="card" id="make-result" hidden>
+        <div class="qr-box"><canvas id="make-qr"></canvas></div>
+        <div class="btn-row">
+          <button class="btn" data-copy-text="make">文字をコピー</button>
+          <button class="btn" data-copy-image="make">QR画像をコピー</button>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-sub" data-save-image="make">QR画像を保存 <span class="arrow">→</span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 読み取り -->
+    <section id="tab-scan" class="tab-panel">
+      <div class="sec-title">
+        <span class="sec-en">SCAN</span>
+        <h2>QRコードを読み取る</h2>
+      </div>
+      <div class="card">
+        <div class="btn-row btn-col" style="margin-top:0">
+          <button class="btn" id="scan-camera">カメラで読み取る</button>
+          <label class="btn" for="scan-file">画像から読み取る</label>
+          <input type="file" id="scan-file" accept="image/*" hidden>
+        </div>
+        <p class="hint" style="margin-top:12px">スクショは「画像から読み取る」で写真を選んでください。</p>
+
+        <div id="camera-area" hidden>
+          <div class="video-wrap">
+            <video id="camera-video" playsinline muted></video>
+            <div class="video-frame"></div>
+          </div>
+          <button class="btn btn-sub" id="scan-stop" style="width:100%">カメラを止める</button>
+        </div>
+        <p class="error" id="scan-error" hidden></p>
+      </div>
+
+      <div class="card" id="scan-result" hidden>
+        <h3>読み取り結果</h3>
+        <p class="result-text" id="scan-text"></p>
+        <div class="btn-row">
+          <button class="btn btn-sub" id="scan-copy">結果をコピー</button>
+          <a class="btn" id="scan-open" target="_blank" rel="noopener noreferrer" hidden>開く <span class="arrow">→</span></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. 設定（フォームの登録） -->
+    <section id="tab-settings" class="tab-panel">
+      <div class="sec-title">
+        <span class="sec-en">SETTING</span>
+        <h2>フォームの登録</h2>
+      </div>
+      <p class="hint">「フォーム」タブに並べるフォームを、最大3つまでスイッチで選べます。並び順は ↑↓ で変えられます。登録内容はこのスマホの中にだけ保存されます。</p>
+
+      <div id="form-list"></div>
+
+      <div class="card" id="form-editor" hidden>
+        <h3 id="editor-title">フォームを追加</h3>
+        <label class="field-label" for="editor-name">表示名</label>
+        <input type="text" id="editor-name" maxlength="20" placeholder="例：来場アンケート">
+        <label class="field-label" for="editor-url" style="margin-top:14px">URL</label>
+        <textarea id="editor-url" rows="2" placeholder="https://forms.gle/..." autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+        <div class="btn-row">
+          <button class="btn btn-sub" id="editor-paste">貼り付け</button>
+        </div>
+        <div class="qr-box editor-preview" id="editor-preview" hidden><canvas id="editor-qr"></canvas></div>
+        <p class="error" id="editor-error" hidden></p>
+        <div class="btn-row">
+          <button class="btn btn-sub" id="editor-cancel">キャンセル</button>
+          <button class="btn" id="editor-save">保存</button>
+        </div>
+      </div>
+
+      <div class="btn-row" id="form-add-row">
+        <button class="btn" id="form-add">＋ フォームを追加</button>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-sub" id="form-reset">最初の設定に戻す</button>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tab-bar">
+    <button class="tab-btn active" data-tab="home"><span class="tab-en">FORM</span>フォーム</button>
+    <button class="tab-btn" data-tab="make"><span class="tab-en">CREATE</span>作成</button>
+    <button class="tab-btn" data-tab="scan"><span class="tab-en">SCAN</span>読み取り</button>
+    <button class="tab-btn" data-tab="settings"><span class="tab-en">SETTING</span>設定</button>
+  </nav>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="vendor/qrcode.js"></script>
+  <script src="vendor/jsQR.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

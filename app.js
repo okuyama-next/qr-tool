@@ -1,0 +1,678 @@
+'use strict';
+
+// ===== 設定 =====
+// 初めて開いたとき（と「最初の設定に戻す」を押したとき）に登録されているフォーム。
+// 使う人は「設定」タブで自由に追加・変更できる。
+const DEFAULT_FORMS = [
+  { name: 'Googleフォーム', url: 'https://forms.gle/jAeTMYYse9sF9HcL8' },
+];
+
+// 日本語も正しくQRにするため、文字列をUTF-8のバイト列に変換する設定
+qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+
+// 各画面のQRに入っている文字（コピー・保存で使う）
+const qrText = { home: '', make: '' };
+const qrCanvas = {
+  home: document.getElementById('home-qr'),
+  make: document.getElementById('make-qr'),
+};
+
+// ===== 共通部品 =====
+let toastTimer = null;
+function showToast(message) {
+  const el = document.getElementById('toast');
+  el.textContent = message;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2000);
+}
+
+function showError(id, message) {
+  const el = document.getElementById(id);
+  el.textContent = message;
+  el.hidden = !message;
+}
+
+// QRコードをcanvasに描く（周りに白い余白を4マス分つける）
+function drawQr(canvas, text) {
+  const qr = qrcode(0, 'M'); // 0 = 文字量に合わせて大きさを自動で決める、M = 誤り訂正レベル約15%
+  qr.addData(text, 'Byte');
+  qr.make();
+
+  const count = qr.getModuleCount();
+  const margin = 4;
+  const cell = Math.max(4, Math.floor(720 / (count + margin * 2)));
+  const size = (count + margin * 2) * cell;
+
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = '#000';
+  for (let r = 0; r < count; r++) {
+    for (let c = 0; c < count; c++) {
+      if (qr.isDark(r, c)) {
+        ctx.fillRect((c + margin) * cell, (r + margin) * cell, cell, cell);
+      }
+    }
+  }
+}
+
+function canvasToBlob(canvas) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('画像を作れませんでした'))), 'image/png');
+  });
+}
+
+async function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch (e) {
+      // 権限で断られたときは、下の予備の方法を試す
+    }
+  }
+  // 古いブラウザ・httpで開いたとき・権限で断られたとき用の予備の方法
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  const ok = document.execCommand('copy');
+  document.body.removeChild(ta);
+  if (!ok) throw new Error('copy failed');
+}
+
+async function copyImage(canvas) {
+  if (!navigator.clipboard || !window.ClipboardItem) {
+    throw new Error('unsupported');
+  }
+  // iPhoneのSafariは「ボタンを押した直後」でないと書き込めないため、
+  // 画像そのものではなく「画像を作る処理（Promise）」を渡す
+  await navigator.clipboard.write([
+    new ClipboardItem({ 'image/png': canvasToBlob(canvas) }),
+  ]);
+}
+
+async function saveImage(canvas, fileName) {
+  const blob = await canvasToBlob(canvas);
+  const file = new File([blob], fileName, { type: 'image/png' });
+  // スマホでは共有メニューを出す（iPhoneは「画像を保存」で写真に入る）
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+    } catch (e) {
+      if (e.name !== 'AbortError') throw e; // 共有メニューを閉じただけならエラーにしない
+    }
+    return;
+  }
+  // PCなど共有メニューがない環境はダウンロード
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ===== タブ切り替え =====
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const name = btn.dataset.tab;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
+    if (name !== 'scan') stopCamera();
+    if (name !== 'settings') closeEditor();
+    window.scrollTo(0, 0);
+  });
+});
+
+// ===== コピー・保存ボタン（フォーム画面・作成画面で共通） =====
+document.querySelectorAll('[data-copy-text]').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    try {
+      await copyText(qrText[btn.dataset.copyText]);
+      showToast('コピーしました');
+    } catch (e) {
+      showToast('コピーできませんでした');
+    }
+  });
+});
+
+document.querySelectorAll('[data-copy-image]').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    try {
+      await copyImage(qrCanvas[btn.dataset.copyImage]);
+      showToast('QR画像をコピーしました');
+    } catch (e) {
+      showToast('この端末では画像コピー不可。「保存」を使ってください');
+    }
+  });
+});
+
+document.querySelectorAll('[data-save-image]').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    try {
+      await saveImage(qrCanvas[btn.dataset.saveImage], 'qrcode.png');
+    } catch (e) {
+      showToast('保存できませんでした');
+    }
+  });
+});
+
+// ===== 登録したフォームの保存・読み込み =====
+// スマホのブラウザの中（localStorage）に保存する。サーバーには送らない。
+const STORAGE_KEY = 'qrTool.forms';
+const SELECTED_KEY = 'qrTool.selectedId';
+const MAX_SHOWN = 3; // 「フォーム」タブに並べられる数
+
+function newId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+function defaultForms() {
+  return DEFAULT_FORMS.map((f, i) => ({ id: newId(), name: f.name, url: f.url, shown: i < MAX_SHOWN }));
+}
+
+function isWebUrl(text) {
+  try {
+    const u = new URL(text);
+    return u.protocol === 'https:' || u.protocol === 'http:';
+  } catch (e) {
+    return false;
+  }
+}
+
+function loadForms() {
+  try {
+    const list = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    // 中身が壊れていたら使わない
+    if (Array.isArray(list) && list.length > 0 &&
+        list.every(f => f && typeof f.id === 'string' && typeof f.name === 'string' && isWebUrl(f.url))) {
+      return list;
+    }
+  } catch (e) { /* 読めないときは初期設定を使う */ }
+  return defaultForms();
+}
+
+function saveForms() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(forms));
+    localStorage.setItem(SELECTED_KEY, selectedId);
+  } catch (e) {
+    showToast('保存できませんでした（プライベートブラウズでは保存されません）');
+  }
+}
+
+// 「表示する」の印を正しい状態にそろえる（古い保存データにも対応）
+function normalizeShown() {
+  const hasFlag = forms.some(f => typeof f.shown === 'boolean');
+  let count = 0;
+  forms.forEach((f, i) => {
+    // 印がまだないデータ（この機能を入れる前の保存分）は、上から3つを表示にする
+    const want = hasFlag ? f.shown === true : i < MAX_SHOWN;
+    f.shown = want && count < MAX_SHOWN;
+    if (f.shown) count++;
+  });
+  if (count === 0) forms[0].shown = true; // 最低1つは表示する
+}
+
+function shownForms() {
+  return forms.filter(f => f.shown);
+}
+
+// 選んでいるフォームが表示対象から外れていたら、表示対象の先頭を選ぶ
+function fixSelected() {
+  const shown = shownForms();
+  if (!shown.some(f => f.id === selectedId)) selectedId = shown[0].id;
+}
+
+let forms = loadForms();
+normalizeShown();
+let selectedId = null;
+try { selectedId = localStorage.getItem(SELECTED_KEY); } catch (e) { /* 読めなくても動く */ }
+fixSelected();
+
+function selectedForm() {
+  return shownForms().find(f => f.id === selectedId) || shownForms()[0];
+}
+
+// ===== 1. フォームのQR =====
+const homeUrl = document.getElementById('home-url');
+const homeName = document.getElementById('home-name');
+const formSwitch = document.getElementById('form-switch');
+
+function renderHome() {
+  const form = selectedForm();
+  qrText.home = form.url;
+  drawQr(qrCanvas.home, form.url);
+  homeName.textContent = form.name;
+  homeUrl.textContent = form.url;
+  homeUrl.href = form.url; // タップでフォームを開けるようにする
+
+  // 「表示する」にしたものが2つ以上あるときだけ切り替えボタンを出す
+  const shown = shownForms();
+  formSwitch.replaceChildren();
+  formSwitch.hidden = shown.length < 2;
+  shown.forEach(f => {
+    const chip = document.createElement('button');
+    chip.className = 'chip' + (f.id === form.id ? ' active' : '');
+    chip.textContent = f.name;
+    chip.addEventListener('click', () => {
+      selectedId = f.id;
+      saveForms();
+      renderHome();
+    });
+    formSwitch.appendChild(chip);
+  });
+}
+
+// ===== 4. 設定（フォームの登録・編集・削除） =====
+const formList = document.getElementById('form-list');
+const editor = document.getElementById('form-editor');
+const editorTitle = document.getElementById('editor-title');
+const editorName = document.getElementById('editor-name');
+const editorUrl = document.getElementById('editor-url');
+const editorPreview = document.getElementById('editor-preview');
+const editorQr = document.getElementById('editor-qr');
+const formAddRow = document.getElementById('form-add-row');
+let editingId = null; // null = 新しく追加、それ以外 = そのidのフォームを編集中
+
+function renderFormList() {
+  formList.replaceChildren();
+
+  const count = document.createElement('p');
+  count.className = 'shown-count';
+  count.textContent = `「フォーム」タブに表示：${shownForms().length} / ${MAX_SHOWN}`;
+  formList.appendChild(count);
+
+  forms.forEach((f, i) => {
+    const card = document.createElement('div');
+    card.className = 'card form-item';
+
+    const head = document.createElement('div');
+    head.className = 'form-item-head';
+    if (f.shown && f.id === selectedId) {
+      const label = document.createElement('span');
+      label.className = 'label';
+      label.textContent = '選択中';
+      head.appendChild(label);
+    }
+    const name = document.createElement('span');
+    name.className = 'form-item-name';
+    name.textContent = f.name;
+    head.appendChild(name);
+
+    const url = document.createElement('p');
+    url.className = 'form-item-url';
+    url.textContent = f.url;
+
+    // 「フォーム」タブに表示するかのスイッチ
+    const toggle = document.createElement('label');
+    toggle.className = 'show-toggle';
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.setAttribute('role', 'switch');
+    check.checked = f.shown;
+    check.addEventListener('change', () => toggleShown(f.id, check));
+    const toggleText = document.createElement('span');
+    toggleText.textContent = '「フォーム」タブに表示';
+    toggle.append(check, toggleText);
+
+    const row = document.createElement('div');
+    row.className = 'btn-row';
+    row.append(
+      makeButton('↑', 'btn btn-sub', () => moveForm(i, -1), i === 0, '上へ移動'),
+      makeButton('↓', 'btn btn-sub', () => moveForm(i, 1), i === forms.length - 1, '下へ移動'),
+      makeButton('編集', 'btn btn-sub', () => openEditor(f.id)),
+      makeButton('削除', 'btn btn-danger', () => deleteForm(f.id), forms.length === 1),
+    );
+
+    card.classList.toggle('is-hidden-form', !f.shown);
+    card.append(head, url, toggle, row);
+    formList.appendChild(card);
+  });
+}
+
+function makeButton(text, className, onClick, disabled = false, ariaLabel = '') {
+  const b = document.createElement('button');
+  b.className = className;
+  b.textContent = text;
+  b.disabled = disabled;
+  if (ariaLabel) b.setAttribute('aria-label', ariaLabel);
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function refreshAll() {
+  saveForms();
+  renderHome();
+  renderFormList();
+}
+
+function toggleShown(id, check) {
+  const f = forms.find(x => x.id === id);
+  if (check.checked && shownForms().length >= MAX_SHOWN) {
+    check.checked = false;
+    showToast(`表示できるのは${MAX_SHOWN}つまでです。ほかのフォームをオフにしてください`);
+    return;
+  }
+  if (!check.checked && shownForms().length === 1) {
+    check.checked = true;
+    showToast('最低1つは表示が必要です');
+    return;
+  }
+  f.shown = check.checked;
+  fixSelected();
+  refreshAll();
+}
+
+function moveForm(index, delta) {
+  const to = index + delta;
+  [forms[index], forms[to]] = [forms[to], forms[index]];
+  refreshAll();
+}
+
+function deleteForm(id) {
+  if (forms.length === 1) return; // 最低1つは残す
+  const f = forms.find(x => x.id === id);
+  if (!confirm(`「${f.name}」を削除しますか？`)) return;
+  forms = forms.filter(x => x.id !== id);
+  if (shownForms().length === 0) forms[0].shown = true; // 最低1つは表示する
+  fixSelected();
+  if (editingId === id) closeEditor();
+  refreshAll();
+  showToast('削除しました');
+}
+
+function openEditor(id) {
+  editingId = id;
+  const f = forms.find(x => x.id === id);
+  editorTitle.textContent = f ? 'フォームを編集' : 'フォームを追加';
+  editorName.value = f ? f.name : '';
+  editorUrl.value = f ? f.url : '';
+  showError('editor-error', '');
+  updateEditorPreview();
+  editor.hidden = false;
+  formAddRow.hidden = true;
+  editor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  editorName.focus();
+}
+
+function closeEditor() {
+  editingId = null;
+  editor.hidden = true;
+  formAddRow.hidden = false;
+}
+
+function updateEditorPreview() {
+  const url = editorUrl.value.trim();
+  if (isWebUrl(url)) {
+    try {
+      drawQr(editorQr, url);
+      editorPreview.hidden = false;
+      return;
+    } catch (e) { /* 長すぎる */ }
+  }
+  editorPreview.hidden = true;
+}
+
+editorUrl.addEventListener('input', updateEditorPreview);
+
+document.getElementById('editor-paste').addEventListener('click', async () => {
+  try {
+    editorUrl.value = (await navigator.clipboard.readText()).trim();
+    updateEditorPreview();
+  } catch (e) {
+    showToast('貼り付けできませんでした。入力欄を長押しして貼り付けてください');
+  }
+});
+
+document.getElementById('editor-cancel').addEventListener('click', closeEditor);
+
+document.getElementById('editor-save').addEventListener('click', () => {
+  const name = editorName.value.trim();
+  const url = editorUrl.value.trim();
+  if (!name) {
+    showError('editor-error', '表示名を入力してください。');
+    return;
+  }
+  if (!isWebUrl(url)) {
+    showError('editor-error', 'URLは https:// から始まる形で入力してください。');
+    return;
+  }
+  try {
+    drawQr(editorQr, url); // QRにできる長さか確認
+  } catch (e) {
+    showError('editor-error', 'URLが長すぎてQRコードにできません。');
+    return;
+  }
+
+  const editing = forms.find(x => x.id === editingId);
+  if (editing) {
+    editing.name = name;
+    editing.url = url;
+  } else {
+    // 表示枠に空きがあれば、追加したものをすぐ表示する
+    const f = { id: newId(), name, url, shown: shownForms().length < MAX_SHOWN };
+    forms.push(f);
+    if (f.shown) selectedId = f.id;
+  }
+  const added = !editing && forms[forms.length - 1];
+  closeEditor();
+  refreshAll();
+  if (editing) showToast('保存しました');
+  else if (added.shown) showToast('追加しました。「フォーム」タブに表示されます');
+  else showToast(`追加しました。表示は${MAX_SHOWN}つまでのため、オフで登録しました`);
+});
+
+document.getElementById('form-add').addEventListener('click', () => openEditor(null));
+
+document.getElementById('form-reset').addEventListener('click', () => {
+  if (!confirm('登録したフォームをすべて消して、最初の設定に戻しますか？')) return;
+  forms = defaultForms();
+  selectedId = forms[0].id;
+  closeEditor();
+  refreshAll();
+  showToast('最初の設定に戻しました');
+});
+
+renderHome();
+renderFormList();
+
+// ===== 2. QRを作る =====
+const makeInput = document.getElementById('make-input');
+const makeResult = document.getElementById('make-result');
+
+function updateMakeQr() {
+  const text = makeInput.value.trim();
+  qrText.make = text;
+  showError('make-error', '');
+  if (!text) {
+    makeResult.hidden = true;
+    return;
+  }
+  try {
+    drawQr(qrCanvas.make, text);
+    makeResult.hidden = false;
+  } catch (e) {
+    makeResult.hidden = true;
+    showError('make-error', '文字が長すぎてQRコードにできません。短くしてください。');
+  }
+}
+
+makeInput.addEventListener('input', updateMakeQr);
+
+document.getElementById('make-paste').addEventListener('click', async () => {
+  try {
+    makeInput.value = await navigator.clipboard.readText();
+    updateMakeQr();
+  } catch (e) {
+    showToast('貼り付けできませんでした。入力欄を長押しして貼り付けてください');
+  }
+});
+
+document.getElementById('make-clear').addEventListener('click', () => {
+  makeInput.value = '';
+  updateMakeQr();
+  makeInput.focus();
+});
+
+// ===== 3. 読み取り =====
+const scanResult = document.getElementById('scan-result');
+const scanText = document.getElementById('scan-text');
+const scanOpen = document.getElementById('scan-open');
+let lastScanned = '';
+
+function showScanResult(text) {
+  lastScanned = text;
+  scanText.textContent = text;
+  scanResult.hidden = false;
+  showError('scan-error', '');
+  // http/httpsのURLのときだけ「開く」ボタンを出す（javascript: などは開かない）
+  let isWebUrl = false;
+  try {
+    const u = new URL(text);
+    isWebUrl = u.protocol === 'http:' || u.protocol === 'https:';
+  } catch (e) { /* URLではない文字 */ }
+  scanOpen.hidden = !isWebUrl;
+  if (isWebUrl) scanOpen.href = text;
+  scanResult.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+document.getElementById('scan-copy').addEventListener('click', async () => {
+  try {
+    await copyText(lastScanned);
+    showToast('コピーしました');
+  } catch (e) {
+    showToast('コピーできませんでした');
+  }
+});
+
+// 画像の中からQRを探す。大きいスクショは縮小したほうが見つかりやすいことがあるので、大きさを変えて何回か試す
+const workCanvas = document.createElement('canvas');
+const workCtx = workCanvas.getContext('2d', { willReadFrequently: true });
+
+function decodeFrom(source, srcW, srcH, maxSides, inversion) {
+  for (const maxSide of maxSides) {
+    const scale = Math.min(1, maxSide / Math.max(srcW, srcH));
+    const w = Math.round(srcW * scale);
+    const h = Math.round(srcH * scale);
+    workCanvas.width = w;
+    workCanvas.height = h;
+    workCtx.drawImage(source, 0, 0, w, h);
+    const data = workCtx.getImageData(0, 0, w, h);
+    const code = jsQR(data.data, w, h, { inversionAttempts: inversion });
+    if (code && code.data) return code.data;
+  }
+  return null;
+}
+
+// --- 画像（スクショ）から ---
+const scanFile = document.getElementById('scan-file');
+scanFile.addEventListener('change', async () => {
+  const file = scanFile.files && scanFile.files[0];
+  scanFile.value = ''; // 同じ画像をもう一度選べるようにする
+  if (!file) return;
+  stopCamera();
+  showError('scan-error', '');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = () => reject(new Error('load'));
+      img.src = url;
+    });
+    const text = decodeFrom(img, img.naturalWidth, img.naturalHeight, [2000, 1200, 800, 500], 'attemptBoth');
+    if (text) {
+      showScanResult(text);
+    } else {
+      scanResult.hidden = true;
+      showError('scan-error', 'QRコードが見つかりませんでした。QRコードが大きく写っている画像を選んでください。');
+    }
+  } catch (e) {
+    showError('scan-error', '画像を開けませんでした。');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+});
+
+// --- カメラから ---
+const video = document.getElementById('camera-video');
+const cameraArea = document.getElementById('camera-area');
+let stream = null;
+let scanning = false;
+
+async function startCamera() {
+  showError('scan-error', '');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showError('scan-error', 'このブラウザではカメラを使えません（https で開いているか確認してください）。');
+    return;
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment' }, // 背面カメラ
+      audio: false,
+    });
+  } catch (e) {
+    showError('scan-error', e.name === 'NotAllowedError'
+      ? 'カメラの使用が許可されていません。ブラウザの設定でカメラを許可してください。'
+      : 'カメラを起動できませんでした。');
+    return;
+  }
+  video.srcObject = stream;
+  await video.play();
+  cameraArea.hidden = false;
+  scanResult.hidden = true;
+  scanning = true;
+  requestAnimationFrame(scanLoop);
+}
+
+function stopCamera() {
+  scanning = false;
+  if (stream) {
+    stream.getTracks().forEach(t => t.stop());
+    stream = null;
+  }
+  video.srcObject = null;
+  cameraArea.hidden = true;
+}
+
+let lastTry = 0;
+function scanLoop(now) {
+  if (!scanning) return;
+  // 毎フレームだと電池を食うので、1秒に約6回だけ解析する
+  if (now - lastTry > 150 && video.readyState >= video.HAVE_ENOUGH_DATA) {
+    lastTry = now;
+    const text = decodeFrom(video, video.videoWidth, video.videoHeight, [720], 'dontInvert');
+    if (text) {
+      if (navigator.vibrate) navigator.vibrate(80);
+      stopCamera();
+      showScanResult(text);
+      return;
+    }
+  }
+  requestAnimationFrame(scanLoop);
+}
+
+document.getElementById('scan-camera').addEventListener('click', startCamera);
+document.getElementById('scan-stop').addEventListener('click', stopCamera);
+
+// 別のアプリに切り替えたらカメラを止める（電池とプライバシーのため）
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopCamera();
+});
+
+// ===== オフラインでも開けるようにする（PWA） =====
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => { /* 失敗してもアプリ自体は動く */ });
+  });
+}

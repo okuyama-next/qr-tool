@@ -385,3 +385,56 @@ input[type="text"]:focus { outline: 2px solid var(--blue-gray); border-color: tr
   border-radius: 32px;
   padding: 1px 8px;
 }
+
+/* ===== QRの全画面表示 ===== */
+.qr-tap {
+  display: block;
+  width: 100%;
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: zoom-in;
+  -webkit-tap-highlight-color: transparent;
+}
+.qr-tap:active canvas { opacity: .85; }
+
+body.no-scroll { overflow: hidden; }
+
+.qr-full {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  padding: calc(10px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom));
+  overflow: hidden;           /* スクロールさせない */
+  overscroll-behavior: none;
+  touch-action: none;
+}
+.qr-full-header .header-card { box-shadow: 0 4px 16px rgba(0, 49, 108, .10); }
+.qr-full-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.qr-full-name { font-size: 22px; color: var(--navy); letter-spacing: .08em; margin: 0 0 8px; }
+.qr-full-box {
+  background: #fff;
+  border-radius: 18px;
+  padding: 14px;
+  margin-top: 8px;
+  box-shadow: 0 2px 10px rgba(0, 49, 108, .06);
+}
+/* 画面の幅・高さのどちらにも収まる最大の大きさにする */
+.qr-full-box img {
+  display: block;
+  width: min(84vw, calc(100dvh - 300px), 520px);
+  height: auto;
+  image-rendering: pixelated;
+}
+.qr-full-close { flex: none; width: 100%; max-width: 520px; margin: 0 auto; }

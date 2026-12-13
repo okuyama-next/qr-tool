@@ -31,14 +31,15 @@
     <section id="tab-home" class="tab-panel active">
       <div class="sec-title">
         <span class="sec-en">FORM</span>
-        <h2>フォームのQRコード</h2>
+        <h2>QRコード</h2>
       </div>
       <!-- 登録したフォームが2つ以上あるときだけ、切り替えボタンを出す -->
       <div class="form-switch" id="form-switch" hidden></div>
       <div class="card">
         <h3 class="form-name" id="home-name"></h3>
         <p class="staff-line" id="home-staff" hidden></p>
-        <div class="qr-box"><canvas id="home-qr"></canvas></div>
+        <!-- タップすると全画面で大きく表示する -->
+        <button class="qr-box qr-tap" id="home-qr-tap" aria-label="QRコードを大きく表示"><canvas id="home-qr"></canvas></button>
         <a class="url-text url-link" id="home-url" target="_blank" rel="noopener noreferrer"></a>
         <div class="btn-row">
           <button class="btn" data-copy-text="home">URLをコピー</button>
@@ -165,6 +166,17 @@
     <button class="tab-btn" data-tab="scan"><span class="tab-en">SCAN</span>読み取り</button>
     <button class="tab-btn" data-tab="settings"><span class="tab-en">SETTING</span>設定</button>
   </nav>
+
+  <!-- QRの全画面表示（スクロールなしで固定） -->
+  <div class="qr-full" id="qr-full" role="dialog" aria-modal="true" aria-labelledby="full-name" hidden>
+    <div class="qr-full-header" id="full-header"></div>
+    <div class="qr-full-body">
+      <h2 class="qr-full-name" id="full-name"></h2>
+      <p class="staff-line" id="full-staff" hidden></p>
+      <div class="qr-full-box"><img id="full-qr" alt="QRコード"></div>
+    </div>
+    <button class="btn btn-sub qr-full-close" id="full-close"><span class="arrow">←</span> 戻る</button>
+  </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 

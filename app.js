@@ -335,6 +335,8 @@ function renderHome() {
     chip.className = 'chip' + (f.id === form.id ? ' active' : '');
     chip.textContent = f.name;
     chip.addEventListener('click', () => {
+      // 選択中のボタンをもう一度押したら全画面表示
+      if (f.id === selectedId) { openFullQr(); return; }
       selectedId = f.id;
       saveForms();
       renderHome();
@@ -342,6 +344,44 @@ function renderHome() {
     formSwitch.appendChild(chip);
   });
 }
+
+// ===== QRの全画面表示 =====
+// QRをタップ（または選択中のボタンをもう一度タップ）すると、ヘッダー・名前・QRだけを
+// スクロールなしで固定表示する。「戻る」かスマホの戻る操作で閉じる。
+const qrFull = document.getElementById('qr-full');
+const fullQr = document.getElementById('full-qr');
+const fullName = document.getElementById('full-name');
+const fullStaff = document.getElementById('full-staff');
+// ヘッダー（ロゴ部分）は画面上のものを複製して使う
+document.getElementById('full-header').appendChild(document.querySelector('.header-card').cloneNode(true));
+
+function openFullQr() {
+  if (!qrFull.hidden) return;
+  fullQr.src = qrCanvas.home.toDataURL('image/png');
+  fullName.textContent = homeName.textContent;
+  fullStaff.textContent = homeStaff.textContent;
+  fullStaff.hidden = homeStaff.hidden;
+  qrFull.hidden = false;
+  document.body.classList.add('no-scroll');
+  // スマホの「戻る」操作で全画面だけを閉じられるよう、履歴を1つ積む
+  history.pushState({ qrFull: true }, '');
+  document.getElementById('full-close').focus();
+}
+
+function closeFullQr() {
+  qrFull.hidden = true;
+  document.body.classList.remove('no-scroll');
+}
+
+document.getElementById('home-qr-tap').addEventListener('click', openFullQr);
+document.getElementById('full-close').addEventListener('click', () => {
+  if (history.state && history.state.qrFull) history.back(); // popstate で閉じる
+  else closeFullQr();
+});
+window.addEventListener('popstate', () => { if (!qrFull.hidden) closeFullQr(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !qrFull.hidden) document.getElementById('full-close').click();
+});
 
 // ===== 4. 設定（フォームの登録・編集・削除） =====
 const formList = document.getElementById('form-list');

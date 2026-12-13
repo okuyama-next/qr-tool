@@ -6,14 +6,11 @@
 // staffEntry は、Googleフォームの担当者欄の番号（entry.〇〇 の数字）。
 // これがあるフォームだけ、QRのURLに「担当者＝設定した名前」を付ける。ないフォームはURLそのまま。
 // 使う人が番号を入れる必要はない。ここに書いたフォームと同じURLを登録すると、自動で番号が付く。
-// shortUrl は、Googleフォームの公式の短縮URL（forms.gle）。オンラインで送る・コピーするときに使う。
-// （担当者名入りの長いURLは、送るとお客様に警戒されやすいため。担当者名は本文に書き添える）
 const DEFAULT_FORMS = [
   {
     name: 'お客様アンケート',
     url: 'https://docs.google.com/forms/d/e/1FAIpQLSdsrqK35Jqna3G1Vm058ZOoCZ6aGQSdnelzxTnuFttE_8EcZg/viewform',
     staffEntry: '97035980',
-    shortUrl: 'https://forms.gle/jAeTMYYse9sF9HcL8',
   },
 ];
 // 以前の版で初期登録していた短縮URL（保存データを新しいURLに置き換えるために使う）
@@ -24,8 +21,6 @@ qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
 
 // 各画面のQRに入っている文字（コピー・保存で使う）
 const qrText = { home: '', make: '' };
-// 短縮URLで送るときに、担当者欄で選んでほしい名前（短縮URLには担当者名を付けられないため本文に書く）
-let homeSendNote = '';
 const qrCanvas = {
   home: document.getElementById('home-qr'),
   make: document.getElementById('make-qr'),
@@ -292,20 +287,6 @@ function detectStaffEntry(url) {
   return '';
 }
 
-// 送る・コピーする用の短縮URL。なければ空文字
-// （登録したURL自体が forms.gle ならそれ。初期設定と同じフォームなら、そこに書いた短縮URL）
-function shortUrlOf(form) {
-  try {
-    if (new URL(form.url).hostname === 'forms.gle') return form.url;
-  } catch (e) { return ''; }
-  for (const d of DEFAULT_FORMS) {
-    if (!d.shortUrl) continue;
-    const base = d.url.replace(/\/viewform.*$/, '/');
-    if (form.url.startsWith(base)) return d.shortUrl;
-  }
-  return '';
-}
-
 // QRにするURLを作る。担当者欄の番号があり、名前も設定されているときだけ名前を付ける
 function formQrUrl(form) {
   if (!form.staffEntry || !staffName) return form.url;
@@ -365,11 +346,6 @@ function renderHome() {
   const form = selectedForm();
   const url = formQrUrl(form);
   qrText.home = url;
-  // 送る・コピーする用：短縮URLがあればそちら（担当者名は付けられないので、送る文章に書き添える）
-  const shortUrl = shortUrlOf(form);
-  qrText.homeSend = shortUrl || url;
-  homeSendNote = shortUrl && url !== form.url ? staffName : '';
-  document.getElementById('home-copy-url').textContent = shortUrl ? '短縮URLをコピー' : 'URLをコピー';
   drawQr(qrCanvas.home, url);
   homeName.textContent = form.name;
   // 画面には読みやすい形（%E6… ではなく日本語）で出す。リンク先は正式な形のまま
@@ -406,26 +382,25 @@ function renderHome() {
 // スマホの共有メニュー（LINE・メール・SMSなど）を開く。案内文とURLを1つの文章にして渡す
 // （アプリによってはURLと本文を別々に渡すと本文が消えるため）。
 // 共有メニューがない環境（PCなど）では、案内文ごとコピーする。
-function shareMessage(url, staff) {
+function shareMessage(url) {
   return '本日はありがとうございました。\n'
     + 'よろしければ、下記のフォームへのご回答をお願いいたします。\n'
-    + url
-    + (staff ? '\n（担当者欄では「' + staff + '」をお選びください）' : '');
+    + url;
 }
 
 // タイトル（フォームの表示名）の文字に、担当者名入りのURLを埋め込んでコピーする。
 // URLは文字の裏に隠れるので、長い担当者名入りのURLのままでよい
 document.getElementById('home-copy-link').addEventListener('click', async () => {
   try {
-    await copyLink(homeName.textContent, qrText.home, qrText.homeSend);
+    await copyLink(homeName.textContent, qrText.home, qrText.home); // 貼れない送り先には普通のURL
     showToast('「' + homeName.textContent + '」のリンクをコピーしました。メールなどに貼り付けてください');
   } catch (e) {
-    showToast('コピーできませんでした。URLのコピーをお試しください');
+    showToast('コピーできませんでした。「URLをコピー」をお試しください');
   }
 });
 
 document.getElementById('home-share').addEventListener('click', async () => {
-  const text = shareMessage(qrText.homeSend, homeSendNote);
+  const text = shareMessage(qrText.home);
   if (navigator.share) {
     try {
       await navigator.share({ text });

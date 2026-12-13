@@ -15,10 +15,9 @@ const SURVEY = {
 qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
 
 // 各画面のQRに入っている文字（コピー・保存で使う）
-const qrText = { home: '', make: '' };
+const qrText = { home: '' };
 const qrCanvas = {
   home: document.getElementById('home-qr'),
-  make: document.getElementById('make-qr'),
 };
 
 // ===== 共通部品 =====
@@ -92,7 +91,7 @@ async function copyText(text) {
 }
 
 // 文字にリンクを埋め込んだ形でコピーする（メール・Teamsなどに貼ると、title の文字だけが出る）。
-// リンク付きの文字を貼れない送り先（LINE・SMSなど）には、plain の文字が貼られる。
+// リンク付きの文字を貼れない送り先（SMSなど）には、plain の文字が貼られる。
 async function copyLink(title, url, plain) {
   const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const html = '<a href="' + esc(url) + '">' + esc(title) + '</a>';
@@ -164,12 +163,11 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     const name = btn.dataset.tab;
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
     document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
-    if (name !== 'scan') stopCamera();
     window.scrollTo(0, 0);
   });
 });
 
-// ===== コピー・保存ボタン（フォーム画面・作成画面で共通） =====
+// ===== コピー・保存ボタン =====
 document.querySelectorAll('[data-copy-text]').forEach(btn => {
   btn.addEventListener('click', async () => {
     try {
@@ -260,7 +258,7 @@ function renderHome() {
 }
 
 // ===== リンクを送る（オンラインのお客様向け） =====
-// スマホの共有メニュー（LINE・メール・SMSなど）を開く。案内文とURLを1つの文章にして渡す
+// スマホの共有メニュー（メール・SMSなど）を開く。案内文とURLを1つの文章にして渡す
 // （アプリによってはURLと本文を別々に渡すと本文が消えるため）。
 // 共有メニューがない環境（PCなど）では、案内文ごとコピーする。
 function shareMessage(url) {
@@ -292,7 +290,7 @@ document.getElementById('home-share').addEventListener('click', async () => {
   }
   try {
     await copyText(text);
-    showToast('案内文とURLをコピーしました。LINEやメールに貼り付けて送ってください');
+    showToast('案内文とURLをコピーしました。メールなどに貼り付けて送ってください');
   } catch (e) {
     showToast('コピーできませんでした。「URLをコピー」をお試しください');
   }
@@ -355,260 +353,6 @@ staffInput.addEventListener('change', () => {
 });
 
 renderHome();
-
-// ===== 2. QRを作る =====
-const makeInput = document.getElementById('make-input');
-const makeResult = document.getElementById('make-result');
-
-function updateMakeQr() {
-  const text = makeInput.value.trim();
-  qrText.make = text;
-  showError('make-error', '');
-  if (!text) {
-    makeResult.hidden = true;
-    return;
-  }
-  try {
-    drawQr(qrCanvas.make, text);
-    makeResult.hidden = false;
-  } catch (e) {
-    makeResult.hidden = true;
-    showError('make-error', '文字が長すぎてQRコードにできません。短くしてください。');
-  }
-}
-
-makeInput.addEventListener('input', updateMakeQr);
-
-document.getElementById('make-paste').addEventListener('click', async () => {
-  try {
-    makeInput.value = await navigator.clipboard.readText();
-    updateMakeQr();
-  } catch (e) {
-    showToast('貼り付けできませんでした。入力欄を長押しして貼り付けてください');
-  }
-});
-
-document.getElementById('make-clear').addEventListener('click', () => {
-  makeInput.value = '';
-  updateMakeQr();
-  makeInput.focus();
-});
-
-// ===== 3. 読み取り =====
-const scanResult = document.getElementById('scan-result');
-const scanText = document.getElementById('scan-text');
-const scanOpen = document.getElementById('scan-open');
-let lastScanned = '';
-
-function showScanResult(text) {
-  lastScanned = text;
-  scanText.textContent = text;
-  scanResult.hidden = false;
-  showError('scan-error', '');
-  // http/httpsのURLのときだけ「開く」ボタンを出す（javascript: などは開かない）
-  let isWebUrl = false;
-  try {
-    const u = new URL(text);
-    isWebUrl = u.protocol === 'http:' || u.protocol === 'https:';
-  } catch (e) { /* URLではない文字 */ }
-  scanOpen.hidden = !isWebUrl;
-  if (isWebUrl) scanOpen.href = text;
-  scanResult.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
-document.getElementById('scan-copy').addEventListener('click', async () => {
-  try {
-    await copyText(lastScanned);
-    showToast('コピーしました');
-  } catch (e) {
-    showToast('コピーできませんでした');
-  }
-});
-
-// 画像の中からQRを探す。大きいスクショは縮小したほうが見つかりやすいことがあるので、大きさを変えて何回か試す
-const workCanvas = document.createElement('canvas');
-const workCtx = workCanvas.getContext('2d', { willReadFrequently: true });
-
-function decodeFrom(source, srcW, srcH, maxSides, inversion) {
-  for (const maxSide of maxSides) {
-    const scale = Math.min(1, maxSide / Math.max(srcW, srcH));
-    const w = Math.round(srcW * scale);
-    const h = Math.round(srcH * scale);
-    workCanvas.width = w;
-    workCanvas.height = h;
-    workCtx.drawImage(source, 0, 0, w, h);
-    const data = workCtx.getImageData(0, 0, w, h);
-    const code = jsQR(data.data, w, h, { inversionAttempts: inversion });
-    if (code && code.data) return code.data;
-  }
-  return null;
-}
-
-// --- 画像（スクショ）から ---
-const scanFile = document.getElementById('scan-file');
-scanFile.addEventListener('change', async () => {
-  const file = scanFile.files && scanFile.files[0];
-  scanFile.value = ''; // 同じ画像をもう一度選べるようにする
-  if (!file) return;
-  stopCamera();
-  showError('scan-error', '');
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    await new Promise((resolve, reject) => {
-      img.onload = resolve;
-      img.onerror = () => reject(new Error('load'));
-      img.src = url;
-    });
-    const text = decodeFrom(img, img.naturalWidth, img.naturalHeight, [2000, 1200, 800, 500], 'attemptBoth');
-    if (text) {
-      showScanResult(text);
-    } else {
-      scanResult.hidden = true;
-      showError('scan-error', 'QRコードが見つかりませんでした。QRコードが大きく写っている画像を選んでください。');
-    }
-  } catch (e) {
-    showError('scan-error', '画像を開けませんでした。');
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-});
-
-// --- カメラから ---
-const video = document.getElementById('camera-video');
-const cameraArea = document.getElementById('camera-area');
-let stream = null;
-let scanning = false;
-
-async function startCamera() {
-  showError('scan-error', '');
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    showError('scan-error', 'このブラウザではカメラを使えません（https で開いているか確認してください）。');
-    return;
-  }
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      // 背面カメラ。何も指定しないと 640×480 の粗い映像になる端末が多いので、高めの解像度を頼む
-      // （ideal なので、対応していない端末では出せる範囲の解像度になる）
-      video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
-      audio: false,
-    });
-  } catch (e) {
-    showError('scan-error', e.name === 'NotAllowedError'
-      ? 'カメラの使用が許可されていません。ブラウザの設定でカメラを許可してください。'
-      : 'カメラを起動できませんでした。');
-    return;
-  }
-  // ピントを合わせ続けるよう頼む（対応している端末だけ。できなくても読み取りは続ける）
-  try {
-    const track = stream.getVideoTracks()[0];
-    const caps = track.getCapabilities ? track.getCapabilities() : {};
-    if (caps.focusMode && caps.focusMode.includes('continuous')) {
-      await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
-    }
-  } catch (e) { /* 非対応 */ }
-  video.srcObject = stream;
-  await video.play();
-  cameraArea.hidden = false;
-  scanResult.hidden = true;
-  scanning = true;
-  detector = await getNativeDetector();
-  requestAnimationFrame(scanLoop);
-}
-
-// 端末に組み込まれたQR読み取り機能（Android の Chrome など）。あればこちらを優先する。
-// jsQR より速く、ピンぼけ・斜め・小さいQRにも強い。iPhone の Safari にはないので jsQR を使う。
-let detector = null;
-let nativeChecked = false;
-let nativeDetector = null;
-async function getNativeDetector() {
-  if (nativeChecked) return nativeDetector;
-  nativeChecked = true;
-  try {
-    if ('BarcodeDetector' in window) {
-      const formats = await BarcodeDetector.getSupportedFormats();
-      if (formats.includes('qr_code')) nativeDetector = new BarcodeDetector({ formats: ['qr_code'] });
-    }
-  } catch (e) { /* 使えない */ }
-  return nativeDetector;
-}
-
-// 映像の一部（sx, sy から sw×sh）を切り出して jsQR で読む。maxSide まで縮めてから解析する
-function decodeRegion(source, sx, sy, sw, sh, maxSide) {
-  const scale = Math.min(1, maxSide / Math.max(sw, sh));
-  const w = Math.round(sw * scale);
-  const h = Math.round(sh * scale);
-  workCanvas.width = w;
-  workCanvas.height = h;
-  workCtx.drawImage(source, sx, sy, sw, sh, 0, 0, w, h);
-  const code = jsQR(workCtx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' });
-  return code && code.data ? code.data : null;
-}
-
-// jsQR で1回分の解析。真ん中（白い枠のあたり）の切り出しと、映像全体を交互に試す。
-// 真ん中だけを細かく見ることで、小さく写ったQRも読めて、解析も速い
-let tryCenter = true;
-function decodeVideoFrame() {
-  const vw = video.videoWidth, vh = video.videoHeight;
-  tryCenter = !tryCenter;
-  if (tryCenter) {
-    const side = Math.round(Math.min(vw, vh) * 0.8);
-    return decodeRegion(video, (vw - side) / 2, (vh - side) / 2, side, side, 640);
-  }
-  return decodeRegion(video, 0, 0, vw, vh, 800);
-}
-
-function onScanned(text) {
-  if (navigator.vibrate) navigator.vibrate(80);
-  stopCamera();
-  showScanResult(text);
-}
-
-function stopCamera() {
-  scanning = false;
-  if (stream) {
-    stream.getTracks().forEach(t => t.stop());
-    stream = null;
-  }
-  video.srcObject = null;
-  cameraArea.hidden = true;
-}
-
-let lastTry = 0;
-let detecting = false;
-async function scanLoop(now) {
-  if (!scanning) return;
-  // 毎フレームだと電池を食うので、1秒に約10回だけ解析する
-  if (!detecting && now - lastTry > 100 && video.readyState >= video.HAVE_ENOUGH_DATA) {
-    lastTry = now;
-    let text = null;
-    if (detector) {
-      detecting = true;
-      try {
-        const codes = await detector.detect(video);
-        text = codes.length ? codes[0].rawValue : null;
-      } catch (e) {
-        detector = null; // 組み込み機能が失敗したら、以降は jsQR に切り替える
-      }
-      detecting = false;
-    } else {
-      text = decodeVideoFrame();
-    }
-    if (text && scanning) {
-      onScanned(text);
-      return;
-    }
-  }
-  requestAnimationFrame(scanLoop);
-}
-
-document.getElementById('scan-camera').addEventListener('click', startCamera);
-document.getElementById('scan-stop').addEventListener('click', stopCamera);
-
-// 別のアプリに切り替えたらカメラを止める（電池とプライバシーのため）
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) stopCamera();
-});
 
 // ===== オフラインでも開けるようにする（PWA） =====
 if ('serviceWorker' in navigator && window.isSecureContext) {

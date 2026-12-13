@@ -74,6 +74,9 @@
         <div class="btn-row">
           <button class="btn btn-sub" data-save-image="make">QR画像を保存 <span class="arrow">→</span></button>
         </div>
+        <div class="btn-row" id="make-register-row" hidden>
+          <button class="btn btn-sub" id="make-register">＋ フォームに登録</button>
+        </div>
       </div>
     </section>
 
@@ -108,6 +111,9 @@
           <button class="btn btn-sub" id="scan-copy">結果をコピー</button>
           <a class="btn" id="scan-open" target="_blank" rel="noopener noreferrer" hidden>開く <span class="arrow">→</span></a>
         </div>
+        <div class="btn-row" id="scan-register-row" hidden>
+          <button class="btn btn-sub" id="scan-register">＋ フォームに登録</button>
+        </div>
       </div>
     </section>
 
@@ -136,9 +142,6 @@
         <div class="btn-row">
           <button class="btn btn-sub" id="editor-paste">貼り付け</button>
         </div>
-        <label class="field-label" for="editor-entry" style="margin-top:14px">担当者欄の番号（任意）</label>
-        <input type="text" id="editor-entry" inputmode="numeric" placeholder="例：97035980" autocapitalize="off" autocorrect="off" spellcheck="false">
-        <p class="hint" style="margin-top:6px">Googleフォームの担当者欄に名前を自動で入れたいときだけ入力します。分からなければ空欄のままで大丈夫です（URLはそのままQRになります）。</p>
         <div class="qr-box editor-preview" id="editor-preview" hidden><canvas id="editor-qr"></canvas></div>
         <p class="error" id="editor-error" hidden></p>
         <div class="btn-row">

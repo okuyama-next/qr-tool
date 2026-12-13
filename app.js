@@ -5,6 +5,7 @@
 // 使う人は「設定」タブで自由に追加・変更できる。
 // staffEntry は、Googleフォームの担当者欄の番号（entry.〇〇 の数字）。
 // これがあるフォームだけ、QRのURLに「担当者＝設定した名前」を付ける。ないフォームはURLそのまま。
+// 使う人が番号を入れる必要はない。ここに書いたフォームと同じURLを登録すると、自動で番号が付く。
 const DEFAULT_FORMS = [
   {
     name: 'お客様アンケート',
@@ -243,6 +244,16 @@ function parseEntry(text) {
 let staffName = '';
 try { staffName = localStorage.getItem(STAFF_KEY) || ''; } catch (e) { /* 読めなくても動く */ }
 
+// 初期設定のフォーム（担当者欄の番号つき）と同じフォームのURLなら、その番号を返す
+function detectStaffEntry(url) {
+  for (const d of DEFAULT_FORMS) {
+    if (!d.staffEntry) continue;
+    const base = d.url.replace(/\/viewform.*$/, '/'); // …/forms/d/e/〇〇/ まで
+    if (url.startsWith(base)) return d.staffEntry;
+  }
+  return '';
+}
+
 // QRにするURLを作る。担当者欄の番号があり、名前も設定されているときだけ名前を付ける
 function formQrUrl(form) {
   if (!form.staffEntry || !staffName) return form.url;
@@ -340,7 +351,6 @@ const editorName = document.getElementById('editor-name');
 const editorUrl = document.getElementById('editor-url');
 const editorPreview = document.getElementById('editor-preview');
 const editorQr = document.getElementById('editor-qr');
-const editorEntry = document.getElementById('editor-entry');
 const formAddRow = document.getElementById('form-add-row');
 let editingId = null; // null = 新しく追加、それ以外 = そのidのフォームを編集中
 
@@ -463,7 +473,6 @@ function openEditor(id) {
   editorTitle.textContent = f ? 'フォームを編集' : 'フォームを追加';
   editorName.value = f ? f.name : '';
   editorUrl.value = f ? f.url : '';
-  editorEntry.value = f ? (f.staffEntry || '') : '';
   showError('editor-error', '');
   updateEditorPreview();
   editor.hidden = false;
@@ -514,15 +523,6 @@ document.getElementById('editor-save').addEventListener('click', () => {
     showError('editor-error', 'URLは https:// から始まる形で入力してください。');
     return;
   }
-  const staffEntry = parseEntry(editorEntry.value);
-  if (staffEntry === null) {
-    showError('editor-error', '担当者欄の番号は数字で入力してください（例：97035980）。');
-    return;
-  }
-  if (staffEntry && new URL(url).hostname === 'forms.gle') {
-    showError('editor-error', '短縮URL（forms.gle）には担当者名を付けられません。フォームを開いたときのアドレス（docs.google.com/forms/ から始まるURL）を入れてください。');
-    return;
-  }
   try {
     drawQr(editorQr, url); // QRにできる長さか確認
   } catch (e) {
@@ -531,6 +531,9 @@ document.getElementById('editor-save').addEventListener('click', () => {
   }
 
   const editing = forms.find(x => x.id === editingId);
+  // 担当者欄の番号：初期設定のフォームと同じURLなら自動で付ける。
+  // 編集でURLを変えていなければ、今の番号をそのまま残す
+  const staffEntry = detectStaffEntry(url) || (editing && editing.url === url ? editing.staffEntry : '');
   if (editing) {
     editing.name = name;
     editing.url = url;
@@ -595,6 +598,7 @@ function updateMakeQr() {
   try {
     drawQr(qrCanvas.make, text);
     makeResult.hidden = false;
+    document.getElementById('make-register-row').hidden = !isWebUrl(text);
   } catch (e) {
     makeResult.hidden = true;
     showError('make-error', '文字が長すぎてQRコードにできません。短くしてください。');
@@ -637,8 +641,21 @@ function showScanResult(text) {
   } catch (e) { /* URLではない文字 */ }
   scanOpen.hidden = !isWebUrl;
   if (isWebUrl) scanOpen.href = text;
+  document.getElementById('scan-register-row').hidden = !isWebUrl;
   scanResult.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+
+// 読み取った・作ったURLを、設定タブの「フォームを追加」に入れた状態で開く
+function registerAsForm(url) {
+  document.querySelector('.tab-btn[data-tab="settings"]').click();
+  openEditor(null);
+  editorUrl.value = url;
+  updateEditorPreview();
+  editorName.focus(); // あとは表示名を入れて保存するだけ
+}
+
+document.getElementById('scan-register').addEventListener('click', () => registerAsForm(lastScanned));
+document.getElementById('make-register').addEventListener('click', () => registerAsForm(qrText.make));
 
 document.getElementById('scan-copy').addEventListener('click', async () => {
   try {

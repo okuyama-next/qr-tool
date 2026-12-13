@@ -101,6 +101,39 @@ async function copyText(text) {
   if (!ok) throw new Error('copy failed');
 }
 
+// 文字にリンクを埋め込んだ形でコピーする（メール・Teamsなどに貼ると、title の文字だけが出る）。
+// リンク付きの文字を貼れない送り先（LINE・SMSなど）には、plain の文字が貼られる。
+async function copyLink(title, url, plain) {
+  const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const html = '<a href="' + esc(url) + '">' + esc(title) + '</a>';
+  if (navigator.clipboard && navigator.clipboard.write && window.ClipboardItem && window.isSecureContext) {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({
+        'text/html': new Blob([html], { type: 'text/html' }),
+        'text/plain': new Blob([plain], { type: 'text/plain' }),
+      })]);
+      return;
+    } catch (e) {
+      // 権限で断られたときは、下の予備の方法を試す
+    }
+  }
+  // 予備の方法：画面外にリンクを置いて選択し、コピーする
+  const box = document.createElement('div');
+  box.innerHTML = html;
+  box.style.position = 'fixed';
+  box.style.left = '-9999px';
+  document.body.appendChild(box);
+  const range = document.createRange();
+  range.selectNodeContents(box);
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+  const ok = document.execCommand('copy');
+  sel.removeAllRanges();
+  document.body.removeChild(box);
+  if (!ok) throw new Error('copy failed');
+}
+
 async function copyImage(canvas) {
   if (!navigator.clipboard || !window.ClipboardItem) {
     throw new Error('unsupported');
@@ -379,6 +412,17 @@ function shareMessage(url, staff) {
     + url
     + (staff ? '\n（担当者欄では「' + staff + '」をお選びください）' : '');
 }
+
+// タイトル（フォームの表示名）の文字に、担当者名入りのURLを埋め込んでコピーする。
+// URLは文字の裏に隠れるので、長い担当者名入りのURLのままでよい
+document.getElementById('home-copy-link').addEventListener('click', async () => {
+  try {
+    await copyLink(homeName.textContent, qrText.home, qrText.homeSend);
+    showToast('「' + homeName.textContent + '」のリンクをコピーしました。メールなどに貼り付けてください');
+  } catch (e) {
+    showToast('コピーできませんでした。URLのコピーをお試しください');
+  }
+});
 
 document.getElementById('home-share').addEventListener('click', async () => {
   const text = shareMessage(qrText.homeSend, homeSendNote);

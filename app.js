@@ -297,7 +297,6 @@ const homeUrl = document.getElementById('home-url');
 const homeName = document.getElementById('home-name');
 const formSwitch = document.getElementById('form-switch');
 const homeStaff = document.getElementById('home-staff');
-const homeStaffHint = document.getElementById('home-staff-hint');
 
 function renderHome() {
   const form = selectedForm();
@@ -311,11 +310,10 @@ function renderHome() {
   homeUrl.textContent = shownUrl;
   homeUrl.href = url; // タップでフォームを開けるようにする
 
-  // 担当者欄があるフォームのときだけ、担当者名（または設定の案内）を出す
+  // 担当者欄があり名前も入っているときだけ、担当者名を出す（お客様向け画面なので、スタッフ向けの案内は出さない）
   const named = url !== form.url;
   homeStaff.hidden = !named;
   homeStaff.textContent = named ? '担当：' + staffName : '';
-  homeStaffHint.hidden = !(form.staffEntry && !named);
 
   // 「表示する」にしたものが2つ以上あるときだけ切り替えボタンを出す
   const shown = shownForms();

@@ -33,7 +33,6 @@
         <h2>QRコード</h2>
       </div>
       <!-- 登録したフォームが2つ以上あるときだけ、切り替えボタンを出す -->
-      <div class="form-switch" id="form-switch" hidden></div>
       <div class="card">
         <h3 class="form-name" id="home-name"></h3>
         <p class="staff-line" id="home-staff" hidden></p>
@@ -82,9 +81,6 @@
         <div class="btn-row">
           <button class="btn btn-sub" data-save-image="make">QR画像を保存 <span class="arrow">→</span></button>
         </div>
-        <div class="btn-row" id="make-register-row" hidden>
-          <button class="btn btn-sub" id="make-register">＋ フォームに登録</button>
-        </div>
       </div>
     </section>
 
@@ -119,19 +115,16 @@
           <button class="btn btn-sub" id="scan-copy">結果をコピー</button>
           <a class="btn" id="scan-open" target="_blank" rel="noopener noreferrer" hidden>開く <span class="arrow">→</span></a>
         </div>
-        <div class="btn-row" id="scan-register-row" hidden>
-          <button class="btn btn-sub" id="scan-register">＋ フォームに登録</button>
-        </div>
       </div>
     </section>
 
-    <!-- 4. 設定（フォームの登録） -->
+    <!-- 4. 設定（担当者名） -->
     <section id="tab-settings" class="tab-panel">
       <div class="sec-title">
         <span class="sec-en">SETTING</span>
-        <h2>フォームの登録</h2>
+        <h2>あなたの名前</h2>
       </div>
-      <p class="hint">「フォーム」タブに並べるフォームを、最大3つまでスイッチで選べます。並び順は ↑↓ で変えられます。登録内容はこのスマホの中にだけ保存されます。</p>
+      <p class="hint">名前はこのスマホの中にだけ保存されます。</p>
 
       <div class="card">
         <label class="field-label" for="staff-name">あなたの名前（担当者欄に自動で入ります）</label>
@@ -139,31 +132,6 @@
         <p class="hint" style="margin-top:8px">フォームの選択肢と同じ表記で入力してください（姓と名の間は半角スペース）。入力後に「フォーム」タブのURLをタップすると、担当者欄が選ばれているか確認できます。</p>
       </div>
 
-      <div id="form-list"></div>
-
-      <div class="card" id="form-editor" hidden>
-        <h3 id="editor-title">フォームを追加</h3>
-        <label class="field-label" for="editor-name">表示名</label>
-        <input type="text" id="editor-name" maxlength="20" placeholder="例：来場アンケート">
-        <label class="field-label" for="editor-url" style="margin-top:14px">URL</label>
-        <textarea id="editor-url" rows="2" placeholder="https://forms.gle/..." autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
-        <div class="btn-row">
-          <button class="btn btn-sub" id="editor-paste">貼り付け</button>
-        </div>
-        <div class="qr-box editor-preview" id="editor-preview" hidden><canvas id="editor-qr"></canvas></div>
-        <p class="error" id="editor-error" hidden></p>
-        <div class="btn-row">
-          <button class="btn btn-sub" id="editor-cancel">キャンセル</button>
-          <button class="btn" id="editor-save">保存</button>
-        </div>
-      </div>
-
-      <div class="btn-row" id="form-add-row">
-        <button class="btn" id="form-add">＋ フォームを追加</button>
-      </div>
-      <div class="btn-row">
-        <button class="btn btn-sub" id="form-reset">最初の設定に戻す</button>
-      </div>
     </section>
   </main>
 

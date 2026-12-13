@@ -3,9 +3,17 @@
 // ===== 設定 =====
 // 初めて開いたとき（と「最初の設定に戻す」を押したとき）に登録されているフォーム。
 // 使う人は「設定」タブで自由に追加・変更できる。
+// staffEntry は、Googleフォームの担当者欄の番号（entry.〇〇 の数字）。
+// これがあるフォームだけ、QRのURLに「担当者＝設定した名前」を付ける。ないフォームはURLそのまま。
 const DEFAULT_FORMS = [
-  { name: 'Googleフォーム', url: 'https://forms.gle/jAeTMYYse9sF9HcL8' },
+  {
+    name: 'お客様アンケート',
+    url: 'https://docs.google.com/forms/d/e/1FAIpQLSdsrqK35Jqna3G1Vm058ZOoCZ6aGQSdnelzxTnuFttE_8EcZg/viewform',
+    staffEntry: '97035980',
+  },
 ];
+// 以前の版で初期登録していた短縮URL（保存データを新しいURLに置き換えるために使う）
+const OLD_DEFAULT_URL = 'https://forms.gle/jAeTMYYse9sF9HcL8';
 
 // 日本語も正しくQRにするため、文字列をUTF-8のバイト列に変換する設定
 qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
@@ -177,7 +185,9 @@ function newId() {
 }
 
 function defaultForms() {
-  return DEFAULT_FORMS.map((f, i) => ({ id: newId(), name: f.name, url: f.url, shown: i < MAX_SHOWN }));
+  return DEFAULT_FORMS.map((f, i) => ({
+    id: newId(), name: f.name, url: f.url, staffEntry: f.staffEntry || '', shown: i < MAX_SHOWN,
+  }));
 }
 
 function isWebUrl(text) {
@@ -195,7 +205,13 @@ function loadForms() {
     // 中身が壊れていたら使わない
     if (Array.isArray(list) && list.length > 0 &&
         list.every(f => f && typeof f.id === 'string' && typeof f.name === 'string' && isWebUrl(f.url))) {
-      return list;
+      return list.map(f => {
+        // 以前の版の初期フォーム（短縮URL）は、担当者名を付けられる元のURLに置き換える
+        if (f.url === OLD_DEFAULT_URL && !f.staffEntry) {
+          return { ...f, url: DEFAULT_FORMS[0].url, staffEntry: DEFAULT_FORMS[0].staffEntry };
+        }
+        return { ...f, staffEntry: parseEntry(f.staffEntry || '') ?? '' };
+      });
     }
   } catch (e) { /* 読めないときは初期設定を使う */ }
   return defaultForms();
@@ -207,6 +223,39 @@ function saveForms() {
     localStorage.setItem(SELECTED_KEY, selectedId);
   } catch (e) {
     showToast('保存できませんでした（プライベートブラウズでは保存されません）');
+  }
+}
+
+// ===== 担当者名 =====
+const STAFF_KEY = 'qrTool.staffName';
+
+// 全角スペースを半角にし、前後の空白を取る（フォームの選択肢は半角スペース区切り）
+function normalizeName(text) {
+  return text.replace(/\u3000/g, ' ').trim();
+}
+
+// 「entry.97035980」でも「97035980」でも受け付ける。数字以外なら null
+function parseEntry(text) {
+  const t = String(text).trim().replace(/^entry\./, '');
+  return /^\d*$/.test(t) ? t : null;
+}
+
+let staffName = '';
+try { staffName = localStorage.getItem(STAFF_KEY) || ''; } catch (e) { /* 読めなくても動く */ }
+
+// QRにするURLを作る。担当者欄の番号があり、名前も設定されているときだけ名前を付ける
+function formQrUrl(form) {
+  if (!form.staffEntry || !staffName) return form.url;
+  try {
+    const u = new URL(form.url);
+    if (u.hostname === 'forms.gle') return form.url; // 短縮URLには付けられない
+    u.searchParams.set('usp', 'pp_url'); // Googleフォームの「事前入力」の印
+    u.searchParams.set('entry.' + form.staffEntry, staffName);
+    // スペースは「+」ではなく「%20」にしておく（どの環境でも確実にスペースとして読まれる形）
+    u.search = u.search.replace(/\+/g, '%20');
+    return u.toString();
+  } catch (e) {
+    return form.url;
   }
 }
 
@@ -247,14 +296,26 @@ function selectedForm() {
 const homeUrl = document.getElementById('home-url');
 const homeName = document.getElementById('home-name');
 const formSwitch = document.getElementById('form-switch');
+const homeStaff = document.getElementById('home-staff');
+const homeStaffHint = document.getElementById('home-staff-hint');
 
 function renderHome() {
   const form = selectedForm();
-  qrText.home = form.url;
-  drawQr(qrCanvas.home, form.url);
+  const url = formQrUrl(form);
+  qrText.home = url;
+  drawQr(qrCanvas.home, url);
   homeName.textContent = form.name;
-  homeUrl.textContent = form.url;
-  homeUrl.href = form.url; // タップでフォームを開けるようにする
+  // 画面には読みやすい形（%E6… ではなく日本語）で出す。リンク先は正式な形のまま
+  let shownUrl = url;
+  try { shownUrl = decodeURI(url); } catch (e) { /* そのまま出す */ }
+  homeUrl.textContent = shownUrl;
+  homeUrl.href = url; // タップでフォームを開けるようにする
+
+  // 担当者欄があるフォームのときだけ、担当者名（または設定の案内）を出す
+  const named = url !== form.url;
+  homeStaff.hidden = !named;
+  homeStaff.textContent = named ? '担当：' + staffName : '';
+  homeStaffHint.hidden = !(form.staffEntry && !named);
 
   // 「表示する」にしたものが2つ以上あるときだけ切り替えボタンを出す
   const shown = shownForms();
@@ -281,6 +342,7 @@ const editorName = document.getElementById('editor-name');
 const editorUrl = document.getElementById('editor-url');
 const editorPreview = document.getElementById('editor-preview');
 const editorQr = document.getElementById('editor-qr');
+const editorEntry = document.getElementById('editor-entry');
 const formAddRow = document.getElementById('form-add-row');
 let editingId = null; // null = 新しく追加、それ以外 = そのidのフォームを編集中
 
@@ -308,6 +370,12 @@ function renderFormList() {
     name.className = 'form-item-name';
     name.textContent = f.name;
     head.appendChild(name);
+    if (f.staffEntry) {
+      const tag = document.createElement('span');
+      tag.className = 'tag-staff';
+      tag.textContent = '担当者欄あり';
+      head.appendChild(tag);
+    }
 
     const url = document.createElement('p');
     url.className = 'form-item-url';
@@ -397,6 +465,7 @@ function openEditor(id) {
   editorTitle.textContent = f ? 'フォームを編集' : 'フォームを追加';
   editorName.value = f ? f.name : '';
   editorUrl.value = f ? f.url : '';
+  editorEntry.value = f ? (f.staffEntry || '') : '';
   showError('editor-error', '');
   updateEditorPreview();
   editor.hidden = false;
@@ -447,6 +516,15 @@ document.getElementById('editor-save').addEventListener('click', () => {
     showError('editor-error', 'URLは https:// から始まる形で入力してください。');
     return;
   }
+  const staffEntry = parseEntry(editorEntry.value);
+  if (staffEntry === null) {
+    showError('editor-error', '担当者欄の番号は数字で入力してください（例：97035980）。');
+    return;
+  }
+  if (staffEntry && new URL(url).hostname === 'forms.gle') {
+    showError('editor-error', '短縮URL（forms.gle）には担当者名を付けられません。フォームを開いたときのアドレス（docs.google.com/forms/ から始まるURL）を入れてください。');
+    return;
+  }
   try {
     drawQr(editorQr, url); // QRにできる長さか確認
   } catch (e) {
@@ -458,9 +536,10 @@ document.getElementById('editor-save').addEventListener('click', () => {
   if (editing) {
     editing.name = name;
     editing.url = url;
+    editing.staffEntry = staffEntry;
   } else {
     // 表示枠に空きがあれば、追加したものをすぐ表示する
-    const f = { id: newId(), name, url, shown: shownForms().length < MAX_SHOWN };
+    const f = { id: newId(), name, url, staffEntry, shown: shownForms().length < MAX_SHOWN };
     forms.push(f);
     if (f.shown) selectedId = f.id;
   }
@@ -481,6 +560,23 @@ document.getElementById('form-reset').addEventListener('click', () => {
   closeEditor();
   refreshAll();
   showToast('最初の設定に戻しました');
+});
+
+// あなたの名前（入力するたびに保存し、フォームのQRに反映する）
+const staffInput = document.getElementById('staff-name');
+staffInput.value = staffName;
+staffInput.addEventListener('input', () => {
+  staffName = normalizeName(staffInput.value);
+  try {
+    localStorage.setItem(STAFF_KEY, staffName);
+  } catch (e) {
+    showToast('保存できませんでした（プライベートブラウズでは保存されません）');
+  }
+  renderHome();
+});
+staffInput.addEventListener('change', () => {
+  staffInput.value = staffName; // 全角スペースなどを直した形で見せる
+  if (staffName) showToast('名前を保存しました');
 });
 
 renderHome();

@@ -42,6 +42,8 @@
       <div class="form-switch" id="form-switch" hidden></div>
       <div class="card">
         <h3 class="form-name" id="home-name"></h3>
+        <p class="staff-line" id="home-staff" hidden></p>
+        <p class="hint staff-hint" id="home-staff-hint" hidden>「設定」タブで名前を入れると、フォームの担当者欄にあなたの名前が自動で入ります。</p>
         <p class="hint"><span class="label">ご案内</span>お客様にこの画面を見せて、読み取っていただいてください。</p>
         <div class="qr-box"><canvas id="home-qr"></canvas></div>
         <a class="url-text url-link" id="home-url" target="_blank" rel="noopener noreferrer"></a>
@@ -124,6 +126,12 @@
       </div>
       <p class="hint">「フォーム」タブに並べるフォームを、最大3つまでスイッチで選べます。並び順は ↑↓ で変えられます。登録内容はこのスマホの中にだけ保存されます。</p>
 
+      <div class="card">
+        <label class="field-label" for="staff-name">あなたの名前（担当者欄に自動で入ります）</label>
+        <input type="text" id="staff-name" maxlength="30" placeholder="例：東宝 太郎" autocomplete="name">
+        <p class="hint" style="margin-top:8px">フォームの選択肢と同じ表記で入力してください（姓と名の間は半角スペース）。入力後に「フォーム」タブのURLをタップすると、担当者欄が選ばれているか確認できます。</p>
+      </div>
+
       <div id="form-list"></div>
 
       <div class="card" id="form-editor" hidden>
@@ -135,6 +143,9 @@
         <div class="btn-row">
           <button class="btn btn-sub" id="editor-paste">貼り付け</button>
         </div>
+        <label class="field-label" for="editor-entry" style="margin-top:14px">担当者欄の番号（任意）</label>
+        <input type="text" id="editor-entry" inputmode="numeric" placeholder="例：97035980" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <p class="hint" style="margin-top:6px">Googleフォームの担当者欄に名前を自動で入れたいときだけ入力します。分からなければ空欄のままで大丈夫です（URLはそのままQRになります）。</p>
         <div class="qr-box editor-preview" id="editor-preview" hidden><canvas id="editor-qr"></canvas></div>
         <p class="error" id="editor-error" hidden></p>
         <div class="btn-row">

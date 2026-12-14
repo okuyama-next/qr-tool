@@ -244,6 +244,9 @@ try {
 
 // ===== 担当者名（ログインしたアカウントの氏名） =====
 const LOGIN_KEY = 'qrTool.login';
+// 短縮URL（survey.toho-next.com）の登録先。ログインしたときに登録し、返ってきた短縮URLをQRなどに使う
+const SHORT_API = 'https://survey.toho-next.com/api/register';
+const SHORT_URL_RE = /^https:\/\/survey\.toho-next\.com\/[a-z2-9]{6}$/;
 
 // 全角スペースを半角にし、前後の空白を取る（フォームの選択肢は半角スペース区切り）
 function normalizeName(text) {
@@ -256,7 +259,10 @@ try { localStorage.removeItem('qrTool.staffName'); } catch (e) { /* 消せなく
 let login = null; // { name, email }
 try {
   const saved = JSON.parse(localStorage.getItem(LOGIN_KEY));
-  if (saved && typeof saved.name === 'string' && saved.name && typeof saved.email === 'string') login = saved;
+  if (saved && typeof saved.name === 'string' && saved.name && typeof saved.email === 'string') {
+    login = saved;
+    if (!SHORT_URL_RE.test(login.shortUrl || '')) delete login.shortUrl;
+  }
 } catch (e) { /* 読めないときはログインし直してもらう */ }
 let staffName = login ? login.name : '';
 
@@ -285,7 +291,8 @@ function renderHome() {
   renderAuth();
   if (!login) return;
   const form = SURVEY;
-  const url = formQrUrl(form);
+  // 短縮URLが取れていればそれを使い、取れていなければ今までの長いURLを使う
+  const url = (login.shortUrl && SHORT_URL_RE.test(login.shortUrl)) ? login.shortUrl : formQrUrl(form);
   qrText.home = url;
   drawQr(qrCanvas.home, url);
   homeName.textContent = form.name;
@@ -452,8 +459,29 @@ function onGoogleCredential(response) {
     try { localStorage.setItem(LOGIN_KEY, JSON.stringify(login)); } catch (e) { /* 保存できなくても今回は使える */ }
     renderHome();
     showToast(name + ' さんでログインしました');
+    registerShortUrl(response.credential, name);
   } catch (e) {
     showError('login-error', 'ログインできませんでした。もう一度お試しください。');
+  }
+}
+
+// 短縮URLを登録して受け取る。失敗しても、長いURLのまま使えるので画面には出さない
+async function registerShortUrl(credential, name) {
+  try {
+    const res = await fetch(SHORT_API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ credential }),
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    // 返ってきた形が正しく、ログイン中の本人の名前と同じときだけ使う
+    if (!login || login.name !== name || data.name !== name || !SHORT_URL_RE.test(data.url || '')) return;
+    login.shortUrl = data.url;
+    try { localStorage.setItem(LOGIN_KEY, JSON.stringify(login)); } catch (e) { /* 保存できなくても今回は使える */ }
+    renderHome();
+  } catch (e) {
+    // つながらないときは長いURLのまま
   }
 }
 

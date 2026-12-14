@@ -39,6 +39,12 @@ GitHub Pages などhttpsで公開できる場所に、このフォルダの中�
 - 承認済みのJavaScript生成元：`https://okuyama-next.github.io`（公開版）、`http://localhost:8765`（PCでの確認用）
 - 注意：ログインの確認はスマホの中で行うため、専門知識のある人が意図的に細工すれば回避できる可能性はある。
 
+## 短縮URL（survey.toho-next.com）
+- ログインしたときに `https://survey.toho-next.com/api/register` へGoogleのログイン証明を送ると、担当者ごとの短縮URL（例：`https://survey.toho-next.com/k7m2qx`）が返ってくる。QR・URL欄・コピー・リンクを送るは、この短縮URLを使う。
+- 短縮URLを開くと、担当者名入りのお客様アンケートに転送される。登録のない番号は、担当者なしのアンケートに転送される。
+- 登録できなかったとき（つながらないなど）は、今までの長いURLを使う。前の版でログインしていた人は、ログインし直すと短縮URLになる。
+- 仕組みはAWS（東京）：Route 53 → CloudFront → Lambda（`survey-shortlink`）→ DynamoDB（`survey-shortlink`）。プログラムはこのリポジトリには置いていない。
+
 ## 担当者名の自動入力（Googleフォームの事前入力）
 - 担当者名をアンケートのURLに付けてQRにする。例：`…/viewform?usp=pp_url&entry.97035980=東宝%20太郎`
 - 担当者欄の番号は `app.js` の `SURVEY` に書く。

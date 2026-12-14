@@ -1,6 +1,6 @@
 {
-  "name": "QRツール",
-  "short_name": "QRツール",
+  "name": "お客様アンケート表示アプリ",
+  "short_name": "アンケート",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

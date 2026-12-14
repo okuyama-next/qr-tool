@@ -506,4 +506,4 @@ body.no-scroll { overflow: hidden; }
 
 /* QRの右上のコピーマーク */
 .qr-wrap { position: relative; }
-.qr-wrap .qr-copy { top: 0; right: 0; }
+.qr-wrap .qr-copy { top: -34px; right: -8px; } /* QRと重ならないよう、右上の空いている所（担当者名の行の右）に置く */

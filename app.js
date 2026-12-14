@@ -110,11 +110,16 @@ async function copyImage(canvas) {
   ]);
 }
 
+// マウスで操作する端末（PC）か。PCでは共有メニューではなく、ダウンロードや「Gmailで送る」を使う
+function isPC() {
+  return !(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+}
+
 async function saveImage(canvas, fileName) {
   const blob = await canvasToBlob(canvas);
   const file = new File([blob], fileName, { type: 'image/png' });
-  // スマホでは共有メニューを出す（iPhoneは「画像を保存」で写真に入る）
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+  // スマホでは共有メニューを出す（iPhoneは「画像を保存」で写真に入る）。PCはそのままダウンロードする
+  if (!isPC() && navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
       await navigator.share({ files: [file] });
     } catch (e) {
@@ -280,8 +285,16 @@ const shareText = document.getElementById('share-text');
 function openShareDialog(text) {
   shareText.value = text;
   const subject = SURVEY.name + 'へのご協力のお願い';
-  document.getElementById('share-mail').href =
-    'mailto:?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(text);
+  // Gmailの作成画面を、ログイン中の会社アカウントで開く（件名と本文を入れた状態）
+  const gmail = new URL('https://mail.google.com/mail/');
+  if (login && login.email) gmail.searchParams.set('authuser', login.email);
+  gmail.searchParams.set('view', 'cm');
+  gmail.searchParams.set('fs', '1');
+  gmail.searchParams.set('su', subject);
+  gmail.searchParams.set('body', text);
+  document.getElementById('share-gmail').href = gmail.toString();
+  // OSの共有メニューが使えるときだけ「そのほかのアプリで送る」を出す
+  document.getElementById('share-other-row').hidden = !navigator.share;
   shareDialog.hidden = false;
   document.body.classList.add('no-scroll');
   document.getElementById('share-copy').focus();
@@ -301,13 +314,23 @@ document.getElementById('share-copy').addEventListener('click', async () => {
     showToast('コピーできませんでした。選択した文章を長押し（右クリック）でコピーしてください');
   }
 });
+document.getElementById('share-gmail').addEventListener('click', () => setTimeout(closeShareDialog, 300));
+document.getElementById('share-other').addEventListener('click', async () => {
+  try {
+    await navigator.share({ text: shareText.value });
+    closeShareDialog();
+  } catch (e) {
+    if (e.name !== 'AbortError') showToast('共有できませんでした。「コピー」をお使いください');
+  }
+});
 document.getElementById('share-close').addEventListener('click', closeShareDialog);
 shareDialog.addEventListener('click', e => { if (e.target === shareDialog) closeShareDialog(); }); // 外側を押したら閉じる
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !shareDialog.hidden) closeShareDialog(); });
 
 document.getElementById('home-share').addEventListener('click', async () => {
   const text = shareMessage(qrText.home);
-  if (navigator.share) {
+  // スマホは共有メニュー、PCはGmail・コピーを選べる画面
+  if (!isPC() && navigator.share) {
     try {
       await navigator.share({ text });
       return;

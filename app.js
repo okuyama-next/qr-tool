@@ -16,7 +16,7 @@ const SURVEY = {
 // 本人が名前を変えることはできない（他の人の名前入りのQRを出せないようにするため。業務管理課の要望）。
 // GOOGLE_CLIENT_ID は、会社のGoogle Cloudで作った「OAuthクライアントID（ウェブアプリケーション）」。
 // 同意画面を「内部」にしておくと、会社のアカウント以外ではログインできない。
-const GOOGLE_CLIENT_ID = '';
+const GOOGLE_CLIENT_ID = '180523972928-ohu45hna6o7pppf07h2u5g7e1ncratu4.apps.googleusercontent.com';
 // 念のための二重チェック：会社のドメイン（例：example.com）。空なら同意画面の「内部」設定だけに任せる
 const ALLOWED_DOMAIN = '';
 

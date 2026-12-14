@@ -32,8 +32,15 @@
         <span class="sec-en">FORM</span>
         <h2>QRコード</h2>
       </div>
-      <!-- 登録したフォームが2つ以上あるときだけ、切り替えボタンを出す -->
-      <div class="card">
+      <!-- ログイン前：会社のGoogleアカウントでログインしてもらう -->
+      <div class="card login-card" id="login-card" hidden>
+        <h3>ログインしてください</h3>
+        <p class="hint">会社のGoogleアカウントでログインすると、あなたの名前入りのアンケートQRが表示されます。</p>
+        <div class="g-signin" id="g-signin"></div>
+        <p class="error" id="login-error" hidden></p>
+      </div>
+      <!-- ログイン後：アンケートのQR -->
+      <div class="card" id="home-card" hidden>
         <h3 class="form-name" id="home-name"></h3>
         <p class="staff-line" id="home-staff" hidden></p>
         <!-- タップすると全画面で大きく表示する -->
@@ -61,16 +68,17 @@
     <section id="tab-settings" class="tab-panel">
       <div class="sec-title">
         <span class="sec-en">SETTING</span>
-        <h2>あなたの名前</h2>
+        <h2>アカウント</h2>
       </div>
-      <p class="hint">名前はこのスマホの中にだけ保存されます。</p>
-
       <div class="card">
-        <label class="field-label" for="staff-name">あなたの名前（担当者欄に自動で入ります）</label>
-        <input type="text" id="staff-name" maxlength="30" placeholder="例：東宝 太郎" autocomplete="name">
-        <p class="hint" style="margin-top:8px">フォームの選択肢と同じ表記で入力してください（姓と名の間は半角スペース）。入力後に「フォーム」タブのURLをタップすると、担当者欄が選ばれているか確認できます。</p>
+        <p class="field-label">ログイン中のアカウント</p>
+        <p class="account-name" id="account-name">ログインしていません</p>
+        <p class="account-email" id="account-email"></p>
+        <p class="hint" style="margin-top:8px">アンケートの担当者欄には、このアカウントの氏名が入ります。氏名の表記が違う場合は、システム課にご連絡ください。</p>
+        <div class="btn-row">
+          <button class="btn btn-sub" id="logout" hidden>ログアウト</button>
+        </div>
       </div>
-
     </section>
   </main>
 
@@ -93,6 +101,8 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="vendor/qrcode.js"></script>
+  <!-- Googleでログイン（Google Identity Services） -->
+  <script src="https://accounts.google.com/gsi/client" async></script>
   <script src="app.js"></script>
 </body>
 </html>

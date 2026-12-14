@@ -4,12 +4,21 @@
 // LPが使うアンケート。名前とURLは固定で、アプリ上では変更・追加・削除できない
 // （名前を「お客様アンケート」に統一するため。業務管理課の要望）。
 // staffEntry は、Googleフォームの担当者欄の番号（entry.〇〇 の数字）。
-// 「設定」タブで名前を入れると、QRのURLに「担当者＝その名前」を付ける。
+// ログインした人の氏名を、QRのURLに「担当者＝その名前」として付ける。
 const SURVEY = {
   name: 'お客様アンケート',
   url: 'https://docs.google.com/forms/d/e/1FAIpQLSdsrqK35Jqna3G1Vm058ZOoCZ6aGQSdnelzxTnuFttE_8EcZg/viewform',
   staffEntry: '97035980',
 };
+
+// ===== ログイン（Googleアカウント） =====
+// LPは会社のGoogleアカウントでログインし、そのアカウントの氏名（姓＋半角スペース＋名）が担当者名になる。
+// 本人が名前を変えることはできない（他の人の名前入りのQRを出せないようにするため。業務管理課の要望）。
+// GOOGLE_CLIENT_ID は、会社のGoogle Cloudで作った「OAuthクライアントID（ウェブアプリケーション）」。
+// 同意画面を「内部」にしておくと、会社のアカウント以外ではログインできない。
+const GOOGLE_CLIENT_ID = '';
+// 念のための二重チェック：会社のドメイン（例：example.com）。空なら同意画面の「内部」設定だけに任せる
+const ALLOWED_DOMAIN = '';
 
 // 日本語も正しくQRにするため、文字列をUTF-8のバイト列に変換する設定
 qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
@@ -206,16 +215,23 @@ try {
   localStorage.removeItem('qrTool.selectedId');
 } catch (e) { /* 消せなくても動く */ }
 
-// ===== 担当者名 =====
-const STAFF_KEY = 'qrTool.staffName';
+// ===== 担当者名（ログインしたアカウントの氏名） =====
+const LOGIN_KEY = 'qrTool.login';
 
 // 全角スペースを半角にし、前後の空白を取る（フォームの選択肢は半角スペース区切り）
 function normalizeName(text) {
-  return text.replace(/\u3000/g, ' ').trim();
+  return String(text || '').replace(/\u3000/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-let staffName = '';
-try { staffName = localStorage.getItem(STAFF_KEY) || ''; } catch (e) { /* 読めなくても動く */ }
+// 以前の版で手入力していた名前は使わない（自分で好きな名前を入れられてしまうため）
+try { localStorage.removeItem('qrTool.staffName'); } catch (e) { /* 消せなくても動く */ }
+
+let login = null; // { name, email }
+try {
+  const saved = JSON.parse(localStorage.getItem(LOGIN_KEY));
+  if (saved && typeof saved.name === 'string' && saved.name && typeof saved.email === 'string') login = saved;
+} catch (e) { /* 読めないときはログインし直してもらう */ }
+let staffName = login ? login.name : '';
 
 // QRにするURLを作る。担当者欄の番号があり、名前も設定されているときだけ名前を付ける
 function formQrUrl(form) {
@@ -239,6 +255,8 @@ const homeName = document.getElementById('home-name');
 const homeStaff = document.getElementById('home-staff');
 
 function renderHome() {
+  renderAuth();
+  if (!login) return;
   const form = SURVEY;
   const url = formQrUrl(form);
   qrText.home = url;
@@ -334,23 +352,92 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !qrFull.hidden) document.getElementById('full-close').click();
 });
 
-// ===== 4. 設定（担当者名） =====
-// あなたの名前（入力するたびに保存し、フォームのQRに反映する）
-const staffInput = document.getElementById('staff-name');
-staffInput.value = staffName;
-staffInput.addEventListener('input', () => {
-  staffName = normalizeName(staffInput.value);
+// ===== ログインの処理 =====
+const loginCard = document.getElementById('login-card');
+const homeCard = document.getElementById('home-card');
+
+// ログインの状態に合わせて、フォーム画面と設定画面の表示を切り替える
+function renderAuth() {
+  loginCard.hidden = !!login;
+  homeCard.hidden = !login;
+  document.getElementById('account-name').textContent = login ? login.name : 'ログインしていません';
+  document.getElementById('account-email').textContent = login ? login.email : '';
+  document.getElementById('logout').hidden = !login;
+}
+
+// Googleから届く本人確認の証明書（JWT）の中身を読む（日本語の氏名も正しく読む）
+function decodeJwtPayload(token) {
+  const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(part + '==='.slice((part.length + 3) % 4));
+  const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+// 証明書から氏名を取り出す。姓と名が分かれていれば「姓 名」の形にする
+function nameFromPayload(p) {
+  if (p.family_name && p.given_name) return normalizeName(p.family_name + ' ' + p.given_name);
+  return normalizeName(p.name);
+}
+
+function onGoogleCredential(response) {
+  showError('login-error', '');
   try {
-    localStorage.setItem(STAFF_KEY, staffName);
+    const p = decodeJwtPayload(response.credential);
+    const now = Date.now() / 1000;
+    if (p.aud !== GOOGLE_CLIENT_ID || !/^(https:\/\/)?accounts\.google\.com$/.test(p.iss) || !(p.exp > now)) {
+      throw new Error('invalid');
+    }
+    if (ALLOWED_DOMAIN && p.hd !== ALLOWED_DOMAIN) {
+      showError('login-error', '会社のGoogleアカウントでログインしてください。');
+      return;
+    }
+    const name = nameFromPayload(p);
+    if (!name) throw new Error('no name');
+    login = { name, email: p.email || '' };
+    staffName = name;
+    try { localStorage.setItem(LOGIN_KEY, JSON.stringify(login)); } catch (e) { /* 保存できなくても今回は使える */ }
+    renderHome();
+    showToast(name + ' さんでログインしました');
   } catch (e) {
-    showToast('保存できませんでした（プライベートブラウズでは保存されません）');
+    showError('login-error', 'ログインできませんでした。もう一度お試しください。');
   }
+}
+
+function logout() {
+  login = null;
+  staffName = '';
+  try { localStorage.removeItem(LOGIN_KEY); } catch (e) { /* 消せなくても画面上はログアウトする */ }
+  if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect();
+  closeFullQr();
   renderHome();
-});
-staffInput.addEventListener('change', () => {
-  staffInput.value = staffName; // 全角スペースなどを直した形で見せる
-  if (staffName) showToast('名前を保存しました');
-});
+  document.querySelector('.tab-btn[data-tab="home"]').click();
+  showToast('ログアウトしました');
+}
+document.getElementById('logout').addEventListener('click', logout);
+
+// Googleのログインボタンを出す（ログイン用の部品の読み込みを待つ）
+function setupGoogleButton(triesLeft = 100) {
+  if (!GOOGLE_CLIENT_ID) {
+    showError('login-error', 'ログインの準備がまだできていません（管理者向け：app.js の GOOGLE_CLIENT_ID が未設定です）。');
+    return;
+  }
+  if (!(window.google && google.accounts && google.accounts.id)) {
+    if (triesLeft > 0) setTimeout(() => setupGoogleButton(triesLeft - 1), 100);
+    else showError('login-error', 'ログインの部品を読み込めませんでした。通信できる場所で開き直してください。');
+    return;
+  }
+  google.accounts.id.initialize({
+    client_id: GOOGLE_CLIENT_ID,
+    callback: onGoogleCredential,
+    ux_mode: 'popup',
+    auto_select: false,
+    hd: ALLOWED_DOMAIN || undefined,
+  });
+  google.accounts.id.renderButton(document.getElementById('g-signin'), {
+    theme: 'outline', size: 'large', text: 'signin_with', shape: 'pill', locale: 'ja', width: 260,
+  });
+}
+setupGoogleButton();
 
 renderHome();
 

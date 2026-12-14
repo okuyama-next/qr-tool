@@ -503,3 +503,7 @@ body.no-scroll { overflow: hidden; }
 .url-copy.done { color: #2e7d32; }
 .url-copy.done .icon-copy { display: none; }
 .url-copy.done .icon-done { display: block; }
+
+/* QRの右上のコピーマーク */
+.qr-wrap { position: relative; }
+.qr-wrap .qr-copy { top: 0; right: 0; }

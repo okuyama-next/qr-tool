@@ -218,6 +218,8 @@ document.querySelectorAll('[data-copy-image]').forEach(btn => {
     try {
       await copyImage(qrCanvas[btn.dataset.copyImage]);
       showToast('QR画像をコピーしました');
+      btn.classList.add('done'); // コピーマークを少しの間チェックマークに変える
+      setTimeout(() => btn.classList.remove('done'), 1500);
     } catch (e) {
       showToast('この端末では画像コピー不可。「保存」を使ってください');
     }

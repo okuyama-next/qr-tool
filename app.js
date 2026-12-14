@@ -296,6 +296,38 @@ document.getElementById('home-copy-link').addEventListener('click', async () => 
   }
 });
 
+// 共有メニューが使えない環境（PCなど）では、案内文を画面に出して「コピー」「メールで送る」を選んでもらう
+const shareDialog = document.getElementById('share-dialog');
+const shareText = document.getElementById('share-text');
+
+function openShareDialog(text) {
+  shareText.value = text;
+  const subject = SURVEY.name + 'へのご協力のお願い';
+  document.getElementById('share-mail').href =
+    'mailto:?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(text);
+  shareDialog.hidden = false;
+  document.body.classList.add('no-scroll');
+  document.getElementById('share-copy').focus();
+}
+
+function closeShareDialog() {
+  shareDialog.hidden = true;
+  document.body.classList.remove('no-scroll');
+}
+
+document.getElementById('share-copy').addEventListener('click', async () => {
+  try {
+    await copyText(shareText.value);
+    showToast('案内文とURLをコピーしました');
+  } catch (e) {
+    shareText.select(); // コピーできないときは、選択した状態にして手でコピーしてもらう
+    showToast('コピーできませんでした。選択した文章を長押し（右クリック）でコピーしてください');
+  }
+});
+document.getElementById('share-close').addEventListener('click', closeShareDialog);
+shareDialog.addEventListener('click', e => { if (e.target === shareDialog) closeShareDialog(); }); // 外側を押したら閉じる
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !shareDialog.hidden) closeShareDialog(); });
+
 document.getElementById('home-share').addEventListener('click', async () => {
   const text = shareMessage(qrText.home);
   if (navigator.share) {
@@ -306,12 +338,7 @@ document.getElementById('home-share').addEventListener('click', async () => {
       if (e.name === 'AbortError') return; // 共有メニューを閉じただけ
     }
   }
-  try {
-    await copyText(text);
-    showToast('案内文とURLをコピーしました。メールなどに貼り付けて送ってください');
-  } catch (e) {
-    showToast('コピーできませんでした。「URLをコピー」をお試しください');
-  }
+  openShareDialog(text);
 });
 
 // ===== QRの全画面表示 =====

@@ -98,6 +98,22 @@
     <button class="btn btn-sub qr-full-close" id="full-close"><span class="arrow">←</span> 戻る</button>
   </div>
 
+  <!-- リンクを送る：共有メニューが使えない環境（PCなど）で出す画面 -->
+  <div class="share-dialog" id="share-dialog" role="dialog" aria-modal="true" aria-labelledby="share-title" hidden>
+    <div class="share-box">
+      <h3 id="share-title">リンクを送る</h3>
+      <p class="hint">この文章をメールなどに貼り付けて、お客様に送ってください。</p>
+      <textarea id="share-text" rows="6" readonly></textarea>
+      <div class="btn-row">
+        <button class="btn" id="share-copy">コピー</button>
+        <a class="btn" id="share-mail">メールで送る</a>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-sub" id="share-close">閉じる</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="vendor/qrcode.js"></script>

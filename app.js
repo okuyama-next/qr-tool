@@ -190,6 +190,18 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
 });
 
 // ===== コピー・保存ボタン =====
+// URL欄のコピーマーク：コピーできたら、少しの間チェックマークに変える
+const urlCopyBtn = document.getElementById('home-url-copy');
+urlCopyBtn.addEventListener('click', async () => {
+  try {
+    await copyText(qrText.home);
+    showToast('URLをコピーしました');
+    urlCopyBtn.classList.add('done');
+    setTimeout(() => urlCopyBtn.classList.remove('done'), 1500);
+  } catch (e) {
+    showToast('コピーできませんでした');
+  }
+});
 document.querySelectorAll('[data-copy-text]').forEach(btn => {
   btn.addEventListener('click', async () => {
     try {
@@ -305,7 +317,7 @@ document.getElementById('home-copy-link').addEventListener('click', async () => 
     await copyLink(homeName.textContent, qrText.home, qrText.home); // 貼れない送り先には普通のURL
     showToast('「' + homeName.textContent + '」のリンクをコピーしました。メールなどに貼り付けてください');
   } catch (e) {
-    showToast('コピーできませんでした。「URLをコピー」をお試しください');
+    showToast('コピーできませんでした。URL欄のコピーマークをお試しください');
   }
 });
 

@@ -104,6 +104,32 @@ async function copyText(text) {
 async function copyLink(title, url, plain) {
   const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const html = '<a href="' + esc(url) + '">' + esc(title) + '</a>';
+
+  // 画面に置いたリンクを選択してコピーする方法（人がWebページのリンクを選んでコピーするのと同じ形）。
+  // スマホのメールアプリは、こちらの形のほうがリンク付きの文字として貼り付けやすい
+  function copyBySelection() {
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    // 画面の外に出すとiPhoneで選択できないことがあるため、画面内に透明で置く
+    box.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none;'
+      + '-webkit-user-select:text;user-select:text;white-space:nowrap;font-size:16px;';
+    document.body.appendChild(box);
+    const range = document.createRange();
+    range.selectNodeContents(box);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    sel.removeAllRanges();
+    document.body.removeChild(box);
+    return ok;
+  }
+
+  // スマホ（指で操作する端末）では、選択してコピーする方法を先に試す
+  const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  if (isTouch && copyBySelection()) return;
+
   if (navigator.clipboard && navigator.clipboard.write && window.ClipboardItem && window.isSecureContext) {
     try {
       await navigator.clipboard.write([new ClipboardItem({
@@ -115,21 +141,8 @@ async function copyLink(title, url, plain) {
       // 権限で断られたときは、下の予備の方法を試す
     }
   }
-  // 予備の方法：画面外にリンクを置いて選択し、コピーする
-  const box = document.createElement('div');
-  box.innerHTML = html;
-  box.style.position = 'fixed';
-  box.style.left = '-9999px';
-  document.body.appendChild(box);
-  const range = document.createRange();
-  range.selectNodeContents(box);
-  const sel = window.getSelection();
-  sel.removeAllRanges();
-  sel.addRange(range);
-  const ok = document.execCommand('copy');
-  sel.removeAllRanges();
-  document.body.removeChild(box);
-  if (!ok) throw new Error('copy failed');
+  if (!isTouch && copyBySelection()) return;
+  throw new Error('copy failed');
 }
 
 async function copyImage(canvas) {

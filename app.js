@@ -99,52 +99,6 @@ async function copyText(text) {
   if (!ok) throw new Error('copy failed');
 }
 
-// 文字にリンクを埋め込んだ形でコピーする（メール・Teamsなどに貼ると、title の文字だけが出る）。
-// リンク付きの文字を貼れない送り先（SMSなど）には、plain の文字が貼られる。
-async function copyLink(title, url, plain) {
-  const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const html = '<a href="' + esc(url) + '">' + esc(title) + '</a>';
-
-  // 画面に置いたリンクを選択してコピーする方法（人がWebページのリンクを選んでコピーするのと同じ形）。
-  // スマホのメールアプリは、こちらの形のほうがリンク付きの文字として貼り付けやすい
-  function copyBySelection() {
-    const box = document.createElement('div');
-    box.innerHTML = html;
-    // 画面の外に出すとiPhoneで選択できないことがあるため、画面内に透明で置く
-    box.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none;'
-      + '-webkit-user-select:text;user-select:text;white-space:nowrap;font-size:16px;';
-    document.body.appendChild(box);
-    const range = document.createRange();
-    range.selectNodeContents(box);
-    const sel = window.getSelection();
-    sel.removeAllRanges();
-    sel.addRange(range);
-    let ok = false;
-    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
-    sel.removeAllRanges();
-    document.body.removeChild(box);
-    return ok;
-  }
-
-  // スマホ（指で操作する端末）では、選択してコピーする方法を先に試す
-  const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-  if (isTouch && copyBySelection()) return;
-
-  if (navigator.clipboard && navigator.clipboard.write && window.ClipboardItem && window.isSecureContext) {
-    try {
-      await navigator.clipboard.write([new ClipboardItem({
-        'text/html': new Blob([html], { type: 'text/html' }),
-        'text/plain': new Blob([plain], { type: 'text/plain' }),
-      })]);
-      return;
-    } catch (e) {
-      // 権限で断られたときは、下の予備の方法を試す
-    }
-  }
-  if (!isTouch && copyBySelection()) return;
-  throw new Error('copy failed');
-}
-
 async function copyImage(canvas) {
   if (!navigator.clipboard || !window.ClipboardItem) {
     throw new Error('unsupported');
@@ -318,17 +272,6 @@ function shareMessage(url) {
     + 'よろしければ、下記のフォームへのご回答をお願いいたします。\n'
     + url;
 }
-
-// タイトル（フォームの表示名）の文字に、担当者名入りのURLを埋め込んでコピーする。
-// URLは文字の裏に隠れるので、長い担当者名入りのURLのままでよい
-document.getElementById('home-copy-link').addEventListener('click', async () => {
-  try {
-    await copyLink(homeName.textContent, qrText.home, qrText.home); // 貼れない送り先には普通のURL
-    showToast('「' + homeName.textContent + '」のリンクをコピーしました。メールなどに貼り付けてください');
-  } catch (e) {
-    showToast('コピーできませんでした。URL欄のコピーマークをお試しください');
-  }
-});
 
 // 共有メニューが使えない環境（PCなど）では、案内文を画面に出して「コピー」「メールで送る」を選んでもらう
 const shareDialog = document.getElementById('share-dialog');

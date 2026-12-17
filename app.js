@@ -527,3 +527,20 @@ document.getElementById('home-copy-message').addEventListener('click', async () 
     showToast('コピーできませんでした。URL欄のコピーマークをお試しください');
   }
 });
+
+// ===== スマホだけ（お試し）：Gmailアプリで送る =====
+// 共有メニューを通さず、Gmailアプリ本体の作成画面を件名・本文入りで開く（iPhoneのGmailアプリ用のURL）
+if (!isPC()) {
+  document.getElementById('home-gmail-app-row').hidden = false;
+}
+document.getElementById('home-gmail-app').addEventListener('click', () => {
+  const subject = SURVEY.name + 'へのご協力のお願い';
+  const body = shareMessage(qrText.home);
+  const url = 'googlegmail:///co?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+  // Gmailアプリが開けば、この画面は裏に回る。開かなければ案内を出す
+  const timer = setTimeout(() => {
+    if (!document.hidden) showToast('Gmailアプリを開けませんでした。「リンクを送る」をお使いください');
+  }, 1500);
+  document.addEventListener('visibilitychange', () => clearTimeout(timer), { once: true });
+  location.href = url;
+});

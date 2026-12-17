@@ -288,12 +288,12 @@ function shareMessage(url) {
 }
 
 // メール用の本文：最初にあいさつと名乗り（ログインした人の苗字）を入れる。
-// 例：お世話になっております。／東宝ハウスNEXTの奥山でございます。
+// 例：お世話になっております。／東宝ハウスNEXTの奥山です。
 // （Meetのチャット用の「案内文とURLをコピー」には入れない）
 function mailMessage(url) {
   const surname = String(staffName || '').trim().split(/[\s\u3000]+/)[0];
   return 'お世話になっております。\n'
-    + '東宝ハウスNEXT' + (surname ? 'の' + surname : '') + 'でございます。\n\n'
+    + '東宝ハウスNEXT' + (surname ? 'の' + surname : '') + 'です。\n\n'
     + shareMessage(url);
 }
 

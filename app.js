@@ -514,10 +514,9 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
 }
 
 // ===== PCだけの表示（オンライン面談用） =====
-// 「リンクを送る」は「Gmailで送る」にし、Meetのチャット用に「案内文とURLをコピー」を出す
+// 「リンクを送る」は「Gmailで送る」にする（「案内文とURLをコピー」はスマホ・PCとも出す）
 if (isPC()) {
   document.getElementById('home-share-label').textContent = 'Gmailで送る';
-  document.getElementById('home-copy-message-row').hidden = false;
 }
 document.getElementById('home-copy-message').addEventListener('click', async () => {
   try {

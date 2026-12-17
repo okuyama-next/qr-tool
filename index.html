@@ -55,10 +55,12 @@
         </div>
         <!-- オンラインのお客様向け：案内文つきで送る。スマホは共有メニュー、PCはGmail（新しいタブ） -->
         <div class="btn-row">
-          <button class="btn btn-sub" id="home-share"><span id="home-share-label">リンクを送る</span> <span class="arrow">→</span></button>
+          <button class="btn btn-sub" id="home-share">
+            <span class="btn-main"><span id="home-share-label">リンクを送る</span> <span class="arrow">→</span></span>
+            <!-- PCだけ：Gmailの作成画面は署名が自動で入らないので、入れ方を案内する -->
+            <span class="btn-note" id="gmail-note" hidden>署名は作成画面下の ✎ マークから入れてください</span>
+          </button>
         </div>
-        <!-- PCだけ：Gmailの作成画面は署名が自動で入らないので、入れ方を案内する -->
-        <p class="hint gmail-note" id="gmail-note" hidden>※署名は、Gmailの作成画面下の <span class="pen" aria-hidden="true">✎</span>（ペン）マークから入れてください</p>
         <!-- Meetのチャットなどに貼る用に、案内文と短縮URLをまとめてコピー -->
         <div class="btn-row" id="home-copy-message-row">
           <button class="btn btn-sub" id="home-copy-message">案内文とURLをコピー</button>

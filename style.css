@@ -511,6 +511,7 @@ body.no-scroll { overflow: hidden; }
 .qr-wrap { position: relative; }
 .qr-wrap .qr-copy { top: -34px; right: -8px; } /* QRと重ならないよう、右上の空いている所（担当者名の行の右）に置く */
 
-/* 「Gmailで送る」の下の署名の案内（PCだけ） */
-.gmail-note { margin: 6px 4px 0; font-size: 12px; text-align: center; }
-.gmail-note .pen { font-weight: 700; color: var(--navy); }
+/* 「Gmailで送る」ボタンの中の署名の案内（PCだけ）。ボタンを2行にする */
+#home-share { flex-direction: column; gap: 2px; }
+#home-share .btn-note { font-size: 11px; font-weight: 400; letter-spacing: .02em; opacity: .75; }
+#home-share .btn-note[hidden] { display: none; }

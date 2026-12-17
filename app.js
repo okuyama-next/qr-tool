@@ -282,17 +282,20 @@ function shareMessage(url) {
 const shareDialog = document.getElementById('share-dialog');
 const shareText = document.getElementById('share-text');
 
-function openShareDialog(text) {
-  shareText.value = text;
-  const subject = SURVEY.name + 'へのご協力のお願い';
-  // Gmailの作成画面を、ログイン中の会社アカウントで開く（件名と本文を入れた状態）
+// Gmailの作成画面のURL。ログイン中の会社アカウントで、件名と本文を入れた状態で開く
+function gmailComposeUrl(text) {
   const gmail = new URL('https://mail.google.com/mail/');
   if (login && login.email) gmail.searchParams.set('authuser', login.email);
   gmail.searchParams.set('view', 'cm');
   gmail.searchParams.set('fs', '1');
-  gmail.searchParams.set('su', subject);
+  gmail.searchParams.set('su', SURVEY.name + 'へのご協力のお願い');
   gmail.searchParams.set('body', text);
-  document.getElementById('share-gmail').href = gmail.toString();
+  return gmail.toString();
+}
+
+function openShareDialog(text) {
+  shareText.value = text;
+  document.getElementById('share-gmail').href = gmailComposeUrl(text);
   // OSの共有メニューが使えるときだけ「そのほかのアプリで送る」を出す
   document.getElementById('share-other-row').hidden = !navigator.share;
   shareDialog.hidden = false;
@@ -329,8 +332,16 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !shareDial
 
 document.getElementById('home-share').addEventListener('click', async () => {
   const text = shareMessage(qrText.home);
-  // スマホは共有メニュー、PCはGmail・コピーを選べる画面
-  if (!isPC() && navigator.share) {
+  // PC：Gmailの作成画面を新しいタブで開く
+  if (isPC()) {
+    // 'noopener' を付けると開けたかどうか分からなくなるため、開いたあとで元の画面とのつながりを切る
+    const w = window.open(gmailComposeUrl(text), '_blank');
+    if (w) w.opener = null;
+    else openShareDialog(text); // ポップアップが止められたときは、画面から開いてもらう
+    return;
+  }
+  // スマホ：共有メニュー（使えないときは画面）
+  if (navigator.share) {
     try {
       await navigator.share({ text });
       return;
@@ -495,3 +506,18 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
     navigator.serviceWorker.register('sw.js').catch(() => { /* 失敗してもアプリ自体は動く */ });
   });
 }
+
+// ===== PCだけの表示（オンライン面談用） =====
+// 「リンクを送る」は「Gmailで送る」にし、Meetのチャット用に「案内文とURLをコピー」を出す
+if (isPC()) {
+  document.getElementById('home-share-label').textContent = 'Gmailで送る';
+  document.getElementById('home-copy-message-row').hidden = false;
+}
+document.getElementById('home-copy-message').addEventListener('click', async () => {
+  try {
+    await copyText(shareMessage(qrText.home));
+    showToast('案内文とURLをコピーしました。Meetのチャットなどに貼り付けてください');
+  } catch (e) {
+    showToast('コピーできませんでした。URL欄のコピーマークをお試しください');
+  }
+});

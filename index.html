@@ -53,9 +53,13 @@
         <div class="btn-row">
           <button class="btn btn-sub" data-save-image="home">QR画像を保存 <span class="arrow">→</span></button>
         </div>
-        <!-- オンラインのお客様向け：案内文つきでメール・SMSなどに送る -->
+        <!-- オンラインのお客様向け：案内文つきで送る。スマホは共有メニュー、PCはGmail（新しいタブ） -->
         <div class="btn-row">
-          <button class="btn btn-sub" id="home-share">リンクを送る <span class="arrow">→</span></button>
+          <button class="btn btn-sub" id="home-share"><span id="home-share-label">リンクを送る</span> <span class="arrow">→</span></button>
+        </div>
+        <!-- PCだけ：Meetのチャットなどに貼る用に、案内文と短縮URLをまとめてコピー -->
+        <div class="btn-row" id="home-copy-message-row" hidden>
+          <button class="btn btn-sub" id="home-copy-message">案内文とURLをコピー</button>
         </div>
       </div>
     </section>

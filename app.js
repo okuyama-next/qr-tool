@@ -517,6 +517,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
 // 「リンクを送る」は「Gmailで送る」にする（「案内文とURLをコピー」はスマホ・PCとも出す）
 if (isPC()) {
   document.getElementById('home-share-label').textContent = 'Gmailで送る';
+  document.getElementById('gmail-note').hidden = false;
 }
 document.getElementById('home-copy-message').addEventListener('click', async () => {
   try {

@@ -287,6 +287,16 @@ function shareMessage(url) {
     + url;
 }
 
+// メール用の本文：最初にあいさつと名乗り（ログインした人の苗字）を入れる。
+// 例：お世話になっております。／東宝ハウスNEXTの奥山でございます。
+// （Meetのチャット用の「案内文とURLをコピー」には入れない）
+function mailMessage(url) {
+  const surname = String(staffName || '').trim().split(/[\s\u3000]+/)[0];
+  return 'お世話になっております。\n'
+    + '東宝ハウスNEXT' + (surname ? 'の' + surname : '') + 'でございます。\n\n'
+    + shareMessage(url);
+}
+
 // 共有メニューが使えない環境（PCなど）では、案内文を画面に出して「コピー」「メールで送る」を選んでもらう
 const shareDialog = document.getElementById('share-dialog');
 const shareText = document.getElementById('share-text');
@@ -340,7 +350,7 @@ shareDialog.addEventListener('click', e => { if (e.target === shareDialog) close
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !shareDialog.hidden) closeShareDialog(); });
 
 document.getElementById('home-share').addEventListener('click', async () => {
-  const text = shareMessage(qrText.home);
+  const text = mailMessage(qrText.home);
   // PC：署名入りの下書きを作って、新しいタブで開く（下の「Gmailで送る（PC）」を参照）
   if (isPC()) {
     sendWithGmailDraft(text);
@@ -537,7 +547,7 @@ if (!isPC()) {
 }
 document.getElementById('home-gmail-app').addEventListener('click', () => {
   const subject = SURVEY.name + 'へのご協力のお願い';
-  const body = shareMessage(qrText.home);
+  const body = mailMessage(qrText.home);
   const url = 'googlegmail:///co?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
   // Gmailアプリが開けば、この画面は裏に回る。開かなければ案内を出す
   const timer = setTimeout(() => {

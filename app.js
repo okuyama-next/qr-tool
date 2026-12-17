@@ -341,12 +341,9 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !shareDial
 
 document.getElementById('home-share').addEventListener('click', async () => {
   const text = shareMessage(qrText.home);
-  // PC：Gmailの作成画面を新しいタブで開く
+  // PC：署名入りの下書きを作って、新しいタブで開く（下の「Gmailで送る（PC）」を参照）
   if (isPC()) {
-    // 'noopener' を付けると開けたかどうか分からなくなるため、開いたあとで元の画面とのつながりを切る
-    const w = window.open(gmailComposeUrl(text), '_blank');
-    if (w) w.opener = null;
-    else openShareDialog(text); // ポップアップが止められたときは、画面から開いてもらう
+    sendWithGmailDraft(text);
     return;
   }
   // スマホ：共有メニュー（使えないときは画面）
@@ -475,6 +472,7 @@ function logout() {
   login = null;
   staffName = '';
   try { localStorage.removeItem(LOGIN_KEY); } catch (e) { /* 消せなくても画面上はログアウトする */ }
+  clearGmailToken();
   if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect();
   closeFullQr();
   renderHome();
@@ -520,7 +518,6 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
 // 「リンクを送る」は「Gmailで送る」にする（「案内文とURLをコピー」はスマホ・PCとも出す）
 if (isPC()) {
   document.getElementById('home-share-label').textContent = 'Gmailで送る';
-  document.getElementById('gmail-note').hidden = false;
 }
 document.getElementById('home-copy-message').addEventListener('click', async () => {
   try {
@@ -549,3 +546,167 @@ document.getElementById('home-gmail-app').addEventListener('click', () => {
   document.addEventListener('visibilitychange', () => clearTimeout(timer), { once: true });
   location.href = url;
 });
+
+// ===== Gmailで送る（PC）：署名入りの下書きを作って開く =====
+// Gmailの作成画面をURLで開くと署名が入らないため、Gmail APIで
+// 「件名・案内文・本人の署名」入りの下書きを作り、その下書きを新しいタブで開く。
+// 初回は「Gmailの設定の表示」「下書きの作成」の許可をGoogleの画面で求める。
+// 許可（アクセストークン）は1時間ほどで切れるので、このタブの中だけで覚えておく。
+// うまくいかないときは、今までどおり署名なしの作成画面を開く。
+const GMAIL_SCOPES = 'https://www.googleapis.com/auth/gmail.settings.basic https://www.googleapis.com/auth/gmail.compose';
+const GMAIL_TOKEN_KEY = 'qrTool.gmailToken';
+let gmailTokenClient = null;
+let gmailTokenWaiter = null; // 許可の画面の結果を待っている処理
+
+function loadGmailToken() {
+  try {
+    const t = JSON.parse(sessionStorage.getItem(GMAIL_TOKEN_KEY) || 'null');
+    // 別の人のログインに切り替わったときや、期限が近いものは使わない
+    if (t && login && t.email === login.email && t.exp > Date.now() + 60 * 1000) return t.token;
+  } catch (e) { /* 読めなければ取り直す */ }
+  return '';
+}
+function clearGmailToken() {
+  try { sessionStorage.removeItem(GMAIL_TOKEN_KEY); } catch (e) { /* 消せなくても期限で切れる */ }
+}
+
+// Googleの許可の画面を出して、アクセストークンをもらう（ボタンを押したときにだけ呼ぶ）
+function requestGmailToken() {
+  return new Promise((resolve, reject) => {
+    if (!(window.google && google.accounts && google.accounts.oauth2)) { reject(new Error('gsi')); return; }
+    if (!gmailTokenClient) {
+      gmailTokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_CLIENT_ID,
+        scope: GMAIL_SCOPES,
+        callback: res => {
+          const w = gmailTokenWaiter; gmailTokenWaiter = null;
+          if (!w) return;
+          if (res.error || !google.accounts.oauth2.hasGrantedAllScopes(res, ...GMAIL_SCOPES.split(' '))) {
+            w.reject(new Error(res.error || 'scope'));
+            return;
+          }
+          try {
+            sessionStorage.setItem(GMAIL_TOKEN_KEY, JSON.stringify({
+              token: res.access_token, email: login && login.email, exp: Date.now() + Number(res.expires_in || 0) * 1000,
+            }));
+          } catch (e) { /* 覚えられなくても今回は使える */ }
+          w.resolve(res.access_token);
+        },
+        error_callback: err => {
+          const w = gmailTokenWaiter; gmailTokenWaiter = null;
+          if (w) w.reject(new Error(err && err.type || 'popup'));
+        },
+      });
+    }
+    gmailTokenWaiter = { resolve, reject };
+    gmailTokenClient.requestAccessToken({ login_hint: login ? login.email : '' });
+  });
+}
+
+async function gmailApi(token, path, options = {}) {
+  const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/' + path, {
+    ...options,
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+  });
+  if (!res.ok) {
+    if (res.status === 401) clearGmailToken(); // 期限切れなど。次回は許可を取り直す
+    throw new Error('gmail ' + res.status);
+  }
+  return res.json();
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+// 日本語を含む文字列を、メールの中身用にBase64にする
+function utf8Base64(s) {
+  const bytes = new TextEncoder().encode(s);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+// 署名入りの下書きを作り、その下書きを開くURLを返す
+async function createGmailDraft(token, text) {
+  // 本人の署名（会社アカウントの送信元の署名）。設定していなければ署名なし
+  const list = await gmailApi(token, 'settings/sendAs');
+  const sendAs = (list.sendAs || []).find(a => login && a.sendAsEmail === login.email)
+    || (list.sendAs || []).find(a => a.isDefault) || {};
+  const signature = sendAs.signature || '';
+
+  // 本文：案内文（URLはリンクにする）＋署名
+  const bodyHtml = text.split('\n').map(line =>
+    /^https:\/\//.test(line) ? '<a href="' + escapeHtml(line) + '">' + escapeHtml(line) + '</a>' : escapeHtml(line)
+  ).join('<br>');
+  const html = '<div dir="ltr">' + bodyHtml + '</div>'
+    + (signature ? '<br><div dir="ltr" class="gmail_signature" data-smartmail="gmail_signature">-- <br>' + signature + '</div>' : '');
+  const mime = [
+    'MIME-Version: 1.0',
+    'Subject: =?UTF-8?B?' + utf8Base64(SURVEY.name + 'へのご協力のお願い') + '?=',
+    'Content-Type: text/html; charset="UTF-8"',
+    'Content-Transfer-Encoding: base64',
+    '',
+    utf8Base64(html).replace(/.{76}/g, '$&\r\n'),
+  ].join('\r\n');
+  const raw = btoa(mime).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+  const draft = await gmailApi(token, 'drafts', { method: 'POST', body: JSON.stringify({ message: { raw } }) });
+  const url = new URL('https://mail.google.com/mail/');
+  if (login && login.email) url.searchParams.set('authuser', login.email);
+  url.hash = 'drafts?compose=' + draft.message.id;
+  return url.toString();
+}
+
+// 署名なしの作成画面を開く（下書きが作れなかったとき）
+function openPlainGmail(text, w) {
+  const url = gmailComposeUrl(text);
+  if (w) { w.location.href = url; return; }
+  const nw = window.open(url, '_blank');
+  if (nw) nw.opener = null; else openShareDialog(text);
+}
+
+async function sendWithGmailDraft(text) {
+  let token = loadGmailToken();
+  if (token) {
+    // 許可が残っているとき：押した瞬間に新しいタブを開いておき、下書きができたらそこに表示する
+    // （あとから開こうとすると、ブラウザにポップアップとして止められるため）
+    const w = window.open('', '_blank');
+    if (!w) { openShareDialog(text); return; }
+    w.opener = null;
+    try { w.document.title = 'Gmailを準備しています…'; w.document.body.textContent = 'Gmailを準備しています…'; } catch (e) { /* 表示できなくても進める */ }
+    try {
+      w.location.href = await createGmailDraft(token, text);
+    } catch (e) {
+      openPlainGmail(text, w);
+      showToast('署名入りの下書きを作れませんでした。署名は作成画面下のペンのマークから入れてください');
+    }
+    return;
+  }
+  // 許可がないとき：Googleの許可の画面を出す。そのあとの「開く」はもう一度押してもらう
+  try {
+    token = await requestGmailToken();
+  } catch (e) {
+    showToast('Gmailの許可がないため、署名なしで開きます。署名はペンのマークから入れてください');
+    openPlainGmail(text);
+    return;
+  }
+  showToast('下書きを作っています…');
+  try {
+    openGmailReady(await createGmailDraft(token, text));
+  } catch (e) {
+    showToast('署名入りの下書きを作れませんでした。署名は作成画面下のペンのマークから入れてください');
+    openPlainGmail(text);
+  }
+}
+
+// 「下書きができました」の画面（許可の画面を出したあとは、ブラウザがタブを自動で開かせてくれないため）
+const gmailReady = document.getElementById('gmail-ready');
+function openGmailReady(url) {
+  document.getElementById('gmail-ready-open').href = url;
+  gmailReady.hidden = false;
+  document.getElementById('gmail-ready-open').focus();
+}
+function closeGmailReady() { gmailReady.hidden = true; }
+document.getElementById('gmail-ready-open').addEventListener('click', () => setTimeout(closeGmailReady, 300));
+document.getElementById('gmail-ready-close').addEventListener('click', closeGmailReady);
+gmailReady.addEventListener('click', e => { if (e.target === gmailReady) closeGmailReady(); });

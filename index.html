@@ -55,8 +55,6 @@
         <div class="btn-row">
           <button class="btn btn-sub" id="home-share">
             <span class="btn-main"><span id="home-share-label">リンクを送る</span> <span class="arrow">→</span></span>
-            <!-- PCだけ：Gmailの作成画面は署名が自動で入らないので、入れ方を案内する -->
-            <span class="btn-note" id="gmail-note" hidden>署名は作成画面下の ✎ マークから入れてください</span>
           </button>
         </div>
         <!-- スマホだけ（お試し）：Gmailアプリ本体の作成画面を、件名・本文入りで開く -->
@@ -104,6 +102,19 @@
   </div>
 
   <!-- リンクを送る：PC（オンライン面談など）や共有メニューが使えない環境で出す画面 -->
+  <!-- PC：Gmailの許可のあと、署名入りの下書きを開く画面 -->
+  <div class="share-dialog" id="gmail-ready" role="dialog" aria-modal="true" aria-labelledby="gmail-ready-title" hidden>
+    <div class="share-box">
+      <h3 id="gmail-ready-title">下書きができました</h3>
+      <p class="hint">件名・案内文・署名の入った下書きをGmailで開きます。宛先を入れて送信してください。</p>
+      <div class="btn-row">
+        <a class="btn" id="gmail-ready-open" target="_blank" rel="noopener noreferrer">Gmailで開く</a>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-sub" id="gmail-ready-close">閉じる</button>
+      </div>
+    </div>
+  </div>
   <div class="share-dialog" id="share-dialog" role="dialog" aria-modal="true" aria-labelledby="share-title" hidden>
     <div class="share-box">
       <h3 id="share-title">リンクを送る</h3>

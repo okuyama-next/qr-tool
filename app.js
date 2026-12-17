@@ -17,8 +17,18 @@ const SURVEY = {
 // GOOGLE_CLIENT_ID は、会社のGoogle Cloudで作った「OAuthクライアントID（ウェブアプリケーション）」。
 // 同意画面を「内部」にしておくと、会社のアカウント以外ではログインできない。
 const GOOGLE_CLIENT_ID = '180523972928-ohu45hna6o7pppf07h2u5g7e1ncratu4.apps.googleusercontent.com';
+// iPhoneアプリ（qr-app-ios）で使う、iPhoneアプリ用のOAuthクライアントID（同じGoogle Cloudのプロジェクト）
+const GOOGLE_IOS_CLIENT_ID = '180523972928-0k4scob7d10dkui54bnlm4e2813ltrc5.apps.googleusercontent.com';
 // 念のための二重チェック：会社のドメイン（例：example.com）。空なら同意画面の「内部」設定だけに任せる
 const ALLOWED_DOMAIN = '';
+
+// ===== iPhoneアプリの中で動いているか =====
+// iPhoneアプリ（Capacitor）の中では、ブラウザの機能の一部が使えないため、アプリ用の部品を使う。
+// Web版（ブラウザ）では NATIVE は false になり、今までどおり動く。
+const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+function nativePlugin(name) {
+  return NATIVE && window.Capacitor.Plugins ? window.Capacitor.Plugins[name] : null;
+}
 
 // 日本語も正しくQRにするため、文字列をUTF-8のバイト列に変換する設定
 qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
@@ -78,6 +88,8 @@ function canvasToBlob(canvas) {
 }
 
 async function copyText(text) {
+  const clip = nativePlugin('Clipboard');
+  if (clip) { await clip.write({ string: text }); return; } // iPhoneアプリ
   if (navigator.clipboard && window.isSecureContext) {
     try {
       await navigator.clipboard.writeText(text);
@@ -100,6 +112,8 @@ async function copyText(text) {
 }
 
 async function copyImage(canvas) {
+  const clip = nativePlugin('Clipboard');
+  if (clip) { await clip.write({ image: canvas.toDataURL('image/png') }); return; } // iPhoneアプリ
   if (!navigator.clipboard || !window.ClipboardItem) {
     throw new Error('unsupported');
   }
@@ -122,6 +136,18 @@ function qrFileName() {
 }
 
 async function saveImage(canvas, fileName) {
+  // iPhoneアプリ：画像をアプリの一時フォルダに書き出して、共有メニュー（「画像を保存」など）を出す
+  const fs = nativePlugin('Filesystem'), share = nativePlugin('Share');
+  if (fs && share) {
+    const data = canvas.toDataURL('image/png').split(',')[1];
+    const written = await fs.writeFile({ path: fileName, data, directory: 'CACHE' });
+    try {
+      await share.share({ files: [written.uri] });
+    } catch (e) {
+      if (!/cancel/i.test(String(e && e.message))) throw e; // 共有メニューを閉じただけならエラーにしない
+    }
+    return;
+  }
   const blob = await canvasToBlob(canvas);
   const file = new File([blob], fileName, { type: 'image/png' });
   // スマホでは共有メニューを出す（iPhoneは「画像を保存」で写真に入る）。PCはそのままダウンロードする
@@ -438,7 +464,7 @@ function onGoogleCredential(response) {
   try {
     const p = decodeJwtPayload(response.credential);
     const now = Date.now() / 1000;
-    if (p.aud !== GOOGLE_CLIENT_ID || !/^(https:\/\/)?accounts\.google\.com$/.test(p.iss) || !(p.exp > now)) {
+    if (![GOOGLE_CLIENT_ID, GOOGLE_IOS_CLIENT_ID].includes(p.aud) || !/^(https:\/\/)?accounts\.google\.com$/.test(p.iss) || !(p.exp > now)) {
       throw new Error('invalid');
     }
     if (ALLOWED_DOMAIN && p.hd !== ALLOWED_DOMAIN) {
@@ -484,6 +510,8 @@ function logout() {
   try { localStorage.removeItem(LOGIN_KEY); } catch (e) { /* 消せなくても画面上はログアウトする */ }
   clearGmailToken();
   if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect();
+  const social = nativePlugin('SocialLogin');
+  if (social) social.logout({ provider: 'google' }).catch(() => { /* ログアウトできなくても画面上はログアウトする */ });
   closeFullQr();
   renderHome();
   document.querySelector('.tab-btn[data-tab="home"]').click();
@@ -493,6 +521,7 @@ document.getElementById('logout').addEventListener('click', logout);
 
 // Googleのログインボタンを出す（ログイン用の部品の読み込みを待つ）
 function setupGoogleButton(triesLeft = 100) {
+  if (NATIVE) { setupNativeGoogleButton(); return; }
   if (!GOOGLE_CLIENT_ID) {
     showError('login-error', 'ログインの準備がまだできていません（管理者向け：app.js の GOOGLE_CLIENT_ID が未設定です）。');
     return;
@@ -513,12 +542,43 @@ function setupGoogleButton(triesLeft = 100) {
     theme: 'outline', size: 'large', text: 'signin_with', shape: 'pill', locale: 'ja', width: 260,
   });
 }
+// iPhoneアプリ：Googleはアプリの中の画面でのログインを禁止しているため、
+// アプリ用のログイン部品（iPhoneの安全なログイン画面）を使う。受け取った証明書の扱いはWeb版と同じ
+let socialReady = null;
+function setupNativeGoogleButton() {
+  const social = nativePlugin('SocialLogin');
+  const box = document.getElementById('g-signin');
+  if (!social) { showError('login-error', 'ログインの部品を読み込めませんでした。アプリを開き直してください。'); return; }
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn btn-sub';
+  btn.textContent = 'Googleでログイン';
+  box.replaceChildren(btn);
+  btn.addEventListener('click', async () => {
+    showError('login-error', '');
+    try {
+      socialReady = socialReady || social.initialize({
+        google: { iOSClientId: GOOGLE_IOS_CLIENT_ID, iOSServerClientId: GOOGLE_CLIENT_ID, mode: 'online' },
+      });
+      await socialReady;
+      const res = await social.login({ provider: 'google', options: { scopes: ['email', 'profile'] } });
+      const idToken = res && res.result && res.result.idToken;
+      if (!idToken) throw new Error('no token');
+      onGoogleCredential({ credential: idToken });
+    } catch (e) {
+      socialReady = null;
+      if (/cancel/i.test(String(e && e.message))) return; // ログイン画面を閉じただけ
+      showError('login-error', 'ログインできませんでした。もう一度お試しください。');
+    }
+  });
+}
+
 setupGoogleButton();
 
 renderHome();
 
 // ===== オフラインでも開けるようにする（PWA） =====
-if ('serviceWorker' in navigator && window.isSecureContext) {
+if (!NATIVE && 'serviceWorker' in navigator && window.isSecureContext) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').catch(() => { /* 失敗してもアプリ自体は動く */ });
   });
@@ -554,6 +614,12 @@ document.getElementById('home-gmail-app').addEventListener('click', () => {
     if (!document.hidden) showToast('Gmailアプリを開けませんでした。「案内文とURLをコピー」をお使いください');
   }, 1500);
   document.addEventListener('visibilitychange', () => clearTimeout(timer), { once: true });
+  const launcher = nativePlugin('AppLauncher');
+  if (launcher) { // iPhoneアプリ：ほかのアプリはアプリ用の部品で開く
+    launcher.openUrl({ url }).then(r => { if (r && r.completed === false) throw new Error('not opened'); })
+      .catch(() => { clearTimeout(timer); showToast('Gmailアプリを開けませんでした。「案内文とURLをコピー」をお使いください'); });
+    return;
+  }
   location.href = url;
 });
 

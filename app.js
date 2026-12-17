@@ -115,6 +115,12 @@ function isPC() {
   return !(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 }
 
+// 保存するQR画像のファイル名。例：お客様アンケートQR_東宝太郎.png（ファイル名に使えない記号は除く）
+function qrFileName() {
+  const name = String(staffName || '').replace(/[\s\\/:*?"<>|]/g, '');
+  return SURVEY.name + 'QR' + (name ? '_' + name : '') + '.png';
+}
+
 async function saveImage(canvas, fileName) {
   const blob = await canvasToBlob(canvas);
   const file = new File([blob], fileName, { type: 'image/png' });
@@ -188,7 +194,7 @@ document.querySelectorAll('[data-copy-image]').forEach(btn => {
 document.querySelectorAll('[data-save-image]').forEach(btn => {
   btn.addEventListener('click', async () => {
     try {
-      await saveImage(qrCanvas[btn.dataset.saveImage], 'qrcode.png');
+      await saveImage(qrCanvas[btn.dataset.saveImage], qrFileName());
     } catch (e) {
       showToast('保存できませんでした');
     }

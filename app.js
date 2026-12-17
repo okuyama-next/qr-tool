@@ -532,6 +532,9 @@ document.getElementById('home-copy-message').addEventListener('click', async () 
 // 共有メニューを通さず、Gmailアプリ本体の作成画面を件名・本文入りで開く（iPhoneのGmailアプリ用のURL）
 if (!isPC()) {
   document.getElementById('home-gmail-app-row').hidden = false;
+  // スマホでは「リンクを送る」（共有メニュー）はあまり使わないので、一番下に移す
+  const shareRow = document.getElementById('home-share').closest('.btn-row');
+  document.getElementById('home-copy-message-row').after(shareRow);
 }
 document.getElementById('home-gmail-app').addEventListener('click', () => {
   const subject = SURVEY.name + 'へのご協力のお願い';

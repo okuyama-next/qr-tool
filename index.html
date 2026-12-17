@@ -40,18 +40,16 @@
       <div class="card" id="home-card" hidden>
         <h3 class="form-name" id="home-name"></h3>
         <p class="staff-line" id="home-staff" hidden></p>
-        <!-- タップすると全画面で大きく表示する。右上のマークでQR画像をワンタップコピー -->
+        <!-- タップすると全画面で大きく表示する。右上のマークでQR画像を保存・コピー -->
         <div class="qr-wrap">
           <button class="qr-box qr-tap" id="home-qr-tap" aria-label="QRコードを大きく表示"><canvas id="home-qr"></canvas></button>
+          <button class="url-copy qr-save" data-save-image="home" aria-label="QR画像を保存" title="QR画像を保存"><svg class="icon-copy" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10.5l5 5 5-5"/><path d="M5 19h14"/></svg><svg class="icon-done" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
           <button class="url-copy qr-copy" data-copy-image="home" aria-label="QR画像をコピー" title="QR画像をコピー"><svg class="icon-copy" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg><svg class="icon-done" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
         </div>
         <!-- URL（タップでフォームを開く）。右上のマークでワンタップコピー -->
         <div class="url-wrap">
           <a class="url-text url-link" id="home-url" target="_blank" rel="noopener noreferrer"></a>
           <button class="url-copy" id="home-url-copy" aria-label="URLをコピー" title="URLをコピー"><svg class="icon-copy" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg><svg class="icon-done" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
-        </div>
-        <div class="btn-row">
-          <button class="btn btn-sub" data-save-image="home">QR画像を保存 <span class="arrow">→</span></button>
         </div>
         <!-- オンラインのお客様向け：案内文つきで送る。スマホは共有メニュー、PCはGmail（新しいタブ） -->
         <div class="btn-row">

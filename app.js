@@ -186,7 +186,7 @@ document.querySelectorAll('[data-copy-image]').forEach(btn => {
       btn.classList.add('done'); // コピーマークを少しの間チェックマークに変える
       setTimeout(() => btn.classList.remove('done'), 1500);
     } catch (e) {
-      showToast('この端末では画像コピー不可。「保存」を使ってください');
+      showToast('この端末では画像コピー不可。保存マークを使ってください');
     }
   });
 });
@@ -195,7 +195,10 @@ document.querySelectorAll('[data-save-image]').forEach(btn => {
   btn.addEventListener('click', async () => {
     try {
       await saveImage(qrCanvas[btn.dataset.saveImage], qrFileName());
+      btn.classList.add('done'); // 保存マークを少しの間チェックマークに変える
+      setTimeout(() => btn.classList.remove('done'), 1500);
     } catch (e) {
+      if (e && e.name === 'AbortError') return; // スマホの共有メニューを閉じただけ
       showToast('保存できませんでした');
     }
   });

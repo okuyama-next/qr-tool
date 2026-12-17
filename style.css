@@ -510,6 +510,7 @@ body.no-scroll { overflow: hidden; }
 /* QRの右上のコピーマーク */
 .qr-wrap { position: relative; }
 .qr-wrap .qr-copy { top: -34px; right: -8px; } /* QRと重ならないよう、右上の空いている所（担当者名の行の右）に置く */
+.qr-wrap .qr-save { top: -34px; right: 36px; } /* 保存マークはコピーマークの左隣 */
 
 /* 「Gmailで送る」ボタンの中の署名の案内（PCだけ）。ボタンを2行にする */
 #home-share { flex-direction: column; gap: 2px; }

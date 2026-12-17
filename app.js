@@ -599,7 +599,9 @@ function requestGmailToken() {
       });
     }
     gmailTokenWaiter = { resolve, reject };
-    gmailTokenClient.requestAccessToken({ login_hint: login ? login.email : '' });
+    // prompt: '' … アカウントを選ぶ画面を出さず、ログイン中の会社アカウントで進める
+    // （許可がまだのときだけ、Googleの許可の画面が出る）
+    gmailTokenClient.requestAccessToken({ prompt: '', login_hint: login ? login.email : '' });
   });
 }
 

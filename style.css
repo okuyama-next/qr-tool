@@ -88,6 +88,8 @@ main {
 
 /* 見出し：英字の小見出し＋太字の日本語 */
 .sec-title { margin: 8px 0 12px; }
+/* iPhoneアプリでは、ホームの見出し（FORM／QRコード）を出さない */
+.native-app #tab-home .sec-title { display: none; }
 .sec-en {
   display: block;
   font-family: var(--en);

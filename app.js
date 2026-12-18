@@ -26,6 +26,8 @@ const ALLOWED_DOMAIN = '';
 // iPhoneアプリ（Capacitor）の中では、ブラウザの機能の一部が使えないため、アプリ用の部品を使う。
 // Web版（ブラウザ）では NATIVE は false になり、今までどおり動く。
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+// アプリの中だけ見た目を変えられるよう、目印のクラスを付ける
+if (NATIVE) document.documentElement.classList.add('native-app');
 function nativePlugin(name) {
   return NATIVE && window.Capacitor.Plugins ? window.Capacitor.Plugins[name] : null;
 }

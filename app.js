@@ -517,7 +517,10 @@ function logout() {
   document.querySelector('.tab-btn[data-tab="home"]').click();
   showToast('ログアウトしました');
 }
-document.getElementById('logout').addEventListener('click', logout);
+// 押し間違いでログアウトしないよう、確認してから
+document.getElementById('logout').addEventListener('click', () => {
+  if (confirm('ログアウトしますか？\n次に使うときは、もう一度Googleでログインが必要です。')) logout();
+});
 
 // Googleのログインボタンを出す（ログイン用の部品の読み込みを待つ）
 function setupGoogleButton(triesLeft = 100) {
